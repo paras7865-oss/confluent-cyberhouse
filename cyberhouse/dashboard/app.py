@@ -63,6 +63,7 @@ def main() -> None:
 
     state = BoardState()
     stop = threading.Event()
+    lookup = None
     if args.mock:
         from cyberhouse.dashboard.mock import run_mock
 
@@ -72,9 +73,14 @@ def main() -> None:
 
         feed = threading.Thread(target=run_consumer, args=(state, stop), daemon=True)
     else:
-        from cyberhouse.dashboard.lightning_feed import run_lightning
+        from cyberhouse.dashboard.lightning_feed import activity_lookup, run_lightning
+        from cyberhouse.lightning import LightningClient, LightningError
 
         feed = threading.Thread(target=run_lightning, args=(state, stop), daemon=True)
+        try:
+            lookup = activity_lookup(LightningClient.from_env())  # its own client: the poller's is used on another thread
+        except (SystemExit, LightningError):
+            pass  # run_lightning reports the missing settings on the page
     feed.start()
 
     url = f"http://localhost:{args.port}"
@@ -82,7 +88,7 @@ def main() -> None:
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
-        uvicorn.run(create_app(state, mock=args.mock, source=args.source), host=HOST, port=args.port, log_level="warning")
+        uvicorn.run(create_app(state, mock=args.mock, source=args.source, activity_lookup=lookup), host=HOST, port=args.port, log_level="warning")
     except KeyboardInterrupt:
         pass
     finally:

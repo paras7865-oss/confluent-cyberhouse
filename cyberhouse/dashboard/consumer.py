@@ -1,11 +1,11 @@
 """Kafka -> BoardState consumer for the dashboard.
 
 The fallback feed (`uv run dashboard --source kafka`), for when Lightning Tables cannot be queried.
-Reads seven topics with the Kafka and Schema Registry keys in `.env`:
+Reads eight topics with the Kafka and Schema Registry keys in `.env`:
 
   - `raw_paloalto`, `raw_cisco`, `raw_identity` from the latest offset: only counted, to show the
     three log feeds flowing. A live view, not a replay of every log.
-  - `entity_profile`, `threat_intel`, `entity_signals`, `security_actions` from the earliest offset, so a dashboard
+  - `entity_profile`, `threat_intel`, `entity_features`, `entity_signals`, `security_actions` from the earliest offset, so a dashboard
     opened mid-demo still shows the profiles and what was already decided.
 
 `entity_signals` and `security_actions` do not exist until `uv run pipeline` has run. Subscribing
@@ -32,8 +32,8 @@ from cyberhouse.dashboard.state import SOURCES, BoardState
 
 logger = logging.getLogger("dashboard.consumer")
 
-PROFILES, INTEL, SIGNALS, ACTIONS = "entity_profile", "threat_intel", "entity_signals", "security_actions"
-ALL_TOPICS = [*SOURCES, PROFILES, INTEL, SIGNALS, ACTIONS]
+PROFILES, INTEL, FEATURES, SIGNALS, ACTIONS = "entity_profile", "threat_intel", "entity_features", "entity_signals", "security_actions"
+ALL_TOPICS = [*SOURCES, PROFILES, INTEL, FEATURES, SIGNALS, ACTIONS]
 KEY_COLUMN = {PROFILES: "entity_id", INTEL: "indicator"}  # upsert tables: the primary key lives in the message key
 LATEST_TOPICS = set(SOURCES)
 
@@ -185,6 +185,7 @@ def run_consumer(state: BoardState, stop) -> None:
         **{source: (lambda record, source=source: state.count_event(source, record)) for source in SOURCES},
         PROFILES: state.update_profile,
         INTEL: state.update_intel,
+        FEATURES: state.add_features,
         SIGNALS: state.add_signal,
         ACTIONS: state.add_action,
     }

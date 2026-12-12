@@ -29,36 +29,44 @@
   <div class="notice" id="missing" hidden></div>
 
   <main>
-    <section class="incidents" aria-labelledby="incidents-title">
-      <h2 id="incidents-title">Incidents</h2>
-      <div id="incident-list">
-        <div class="empty" id="incident-empty">
-          <strong>No incidents</strong>
-          <span id="incident-empty-text">Waiting for data. Run <code>uv run pipeline</code>, enable the Lightning Tables, then <code>uv run log-sim</code>.</span>
+    <div class="left">
+      <section class="estate" aria-labelledby="estate-title">
+        <div class="section-head">
+          <h2 id="estate-title">The estate</h2>
+          <p><span id="n-entities">0</span> users and hosts. Hover for the latest, click for the full picture.</p>
         </div>
+        <div class="chips" id="chips" role="group" aria-label="Show only"></div>
+        <div class="grid" id="grid">
+          <div class="empty"><strong>No entities yet</strong><span>Waiting for the entity profiles.</span></div>
+        </div>
+        <p class="shapes"><span class="tile" data-kind="user" data-status="quiet" aria-hidden="true"></span>user or service account
+          <span class="tile" data-kind="host" data-status="quiet" aria-hidden="true"></span>host</p>
+      </section>
+
+      <section aria-labelledby="urgent-title">
+        <h3 id="urgent-title">Most urgent</h3>
+        <ol class="rows" id="urgent-list"><li class="none">Nothing needs a person.</li></ol>
+      </section>
+
+      <div class="pair">
+        <section aria-labelledby="ignored-title">
+          <h3 id="ignored-title">Explained and ignored</h3>
+          <ul class="rows" id="ignored-list"><li class="none">Signals the agent matched to approved travel, scheduled jobs and authorised activity appear here.</li></ul>
+        </section>
+        <section aria-labelledby="intel-title">
+          <h3 id="intel-title">Threat intel</h3>
+          <p class="hint">Known bad addresses. The agent looks each destination up here before it decides.</p>
+          <ul class="rows intel" id="intel-list"></ul>
+        </section>
       </div>
-    </section>
+    </div>
 
-    <aside>
-      <section aria-labelledby="pending-title" id="pending-section" hidden>
-        <h3 id="pending-title">With the agent now</h3>
-        <ul class="plain" id="pending-list"></ul>
-      </section>
-
-      <section aria-labelledby="ignored-title">
-        <h3 id="ignored-title">Explained and ignored</h3>
-        <p class="hint" id="ignored-hint">Signals the agent matched to approved travel, scheduled jobs and authorised activity appear here.</p>
-        <ul class="plain" id="ignored-list"></ul>
-      </section>
-
-      <section aria-labelledby="intel-title">
-        <h3 id="intel-title">Threat intel</h3>
-        <p class="hint">Known bad addresses. The agent looks each destination up here before it decides.</p>
-        <ul class="plain intel" id="intel-list"></ul>
-      </section>
+    <aside class="detail" id="detail" aria-live="polite">
+      <div class="empty"><strong>Nothing selected</strong><span>Click a tile to see what that user or host has been doing.</span></div>
     </aside>
   </main>
 
+  <div class="tip" id="tip" hidden role="tooltip"></div>
   <script src="/static/dashboard.js"></script>
 </body>
 </html>

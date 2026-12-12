@@ -33,6 +33,20 @@ POLLS = (
 )
 
 
+ACTIVITY_SQL = (
+    "SELECT office_clock, events, mb_out_external, expected_max_mb_out, download_mb, login_failures, denied_connections "
+    "FROM `entity_features` WHERE entity_id = '{entity_id}'"
+)
+
+
+def activity_lookup(client):
+    """A key lookup on the entity_features Lightning Table: one entity's windows, for the detail panel.
+
+    The caller has checked `entity_id` against the known profiles, so it is safe to place in the query.
+    """
+    return lambda entity_id: client.query(ACTIVITY_SQL.format(entity_id=entity_id.replace("'", "''")))
+
+
 def apply(state: BoardState, field: str, rows: list[dict]) -> None:
     if field == "features":
         clocks = [row["office_clock"] for row in rows if row.get("office_clock")]

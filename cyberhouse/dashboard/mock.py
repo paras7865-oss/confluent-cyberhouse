@@ -224,7 +224,7 @@ def routes_into(state: BoardState) -> dict[str, Callable[[dict], None]]:
         "profile": state.update_profile,
         "intel": state.update_intel,
         "raw": lambda record: state.count_event(record["topic"], record),
-        "features": lambda record: None,
+        "features": state.add_features,
         "signal": state.add_signal,
         "action": state.add_action,
     }

@@ -5,7 +5,7 @@ from collections import Counter
 from helpers import source_columns
 
 from cyberhouse import config, intel
-from cyberhouse.entities import BACKUP_PROVIDER, BY_ID, ENTITIES, EXFIL_DESTINATION, LEAK_DESTINATION, minutes, render_seed_sql
+from cyberhouse.entities import BACKGROUND, BACKUP_PROVIDER, BY_ID, ENTITIES, EXFIL_DESTINATION, LEAK_DESTINATION, SCRIPTED, minutes, render_seed_sql
 from cyberhouse.setup_tables import INTEL_SEED_FILE, SEED_FILE, TABLES, sql_files
 from cyberhouse.simulator import CISCO, IDENTITY, KEY_FIELD, MB, PALOALTO, TOPICS, workday
 
@@ -92,9 +92,24 @@ def test_control_entities_do_nothing_scripted():
     assert not BY_ID["rohan.das"].script and BY_ID["rohan.das"].expected_decisions == ()
 
 
+def test_the_rest_of_the_organisation_is_ordinary():
+    assert (len(SCRIPTED), len(BACKGROUND)) == (9, 71) and len({e.display_name for e in ENTITIES}) == 80
+    assert all(not e.script and e.expected_decisions == () and e.explains is None for e in BACKGROUND)
+    assert all(e.morning_login and "08:00" < e.morning_login < "09:00" for e in BACKGROUND if not e.is_host)
+    quiet_ids = {e.entity_id for e in BACKGROUND}
+    for _, topic, event in EVENTS:
+        if event[KEY_FIELD[topic]] not in quiet_ids:
+            continue
+        if topic == IDENTITY:
+            assert event["event_type"] in ("LOGIN_SUCCESS", "DATA_DOWNLOAD") and event["country"] == "IN" and event["bytes"] <= 30 * MB
+        else:
+            sent = event["bytes_sent"] if topic == PALOALTO else event["bytes"]
+            assert sent <= 20 * MB and event.get("action", event.get("acl_action")) in ("allow", "permit")
+
+
 def test_seed_file_matches_the_profiles():
     assert (config.SQL_DIR / SEED_FILE).read_text(encoding="utf-8") == render_seed_sql()
-    assert render_seed_sql().count("\n  ('") == len(ENTITIES) == 9
+    assert render_seed_sql().count("\n  ('") == len(ENTITIES) == 80
     assert len(source_columns("04-source-entity-profile.sql")) == 9
     assert (config.SQL_DIR / INTEL_SEED_FILE).read_text(encoding="utf-8") == intel.render_seed_sql()
     assert tuple(source_columns("06-source-threat-intel.sql")) == intel.COLUMNS

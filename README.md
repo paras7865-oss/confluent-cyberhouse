@@ -7,11 +7,11 @@ contained now.
 Built on the Confluent Streamhouse: **Flink SQL** detects, a **Streaming Agent** decides, and
 **Lightning Tables** are both what the agent looks things up in and what the dashboard is served from.
 
-![Cyberhouse dashboard: logs in, signals flagged, decisions that need a person, and one card per incident showing its chain](docs/images/dashboard.png)
+![Cyberhouse dashboard: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
 
 > [!NOTE]
 > **Status (12 Dec 2026).** The sample-data producer, the offline detection rules, the dashboard and
-> the 80 tests run and pass locally. Nothing has been run against a Confluent Cloud cluster yet. The
+> the 86 tests run and pass locally. Nothing has been run against a Confluent Cloud cluster yet. The
 > SQL follows statements that work in the Energy Guardian and Telemetry Intelligence repos, and the
 > agent's tool follows Confluent's Streamhouse quick start. The parts that are new here, and so the
 > first to check on a cluster, are listed under [First run checklist](#first-run-checklist).
@@ -82,6 +82,23 @@ log-sim ─┬─► raw_paloalto ─┐
 5. **The dashboard** reads five Lightning Tables with plain queries. It has no Kafka consumer and no
    database of its own: the tables Flink writes are the tables the page reads.
 
+### The dashboard
+
+The simulated organisation has 80 users and hosts. Seven do something worth a look; the rest work
+normally, which is what an organisation looks like.
+
+- **The funnel** across the top: logs analysed, windows Flink flagged, decisions that need a person,
+  and signals the agent explained and ignored.
+- **The estate grid**: one tile per user (round) and host (square), grouped by department and
+  coloured by the agent's decision. Hover a tile for its latest event. Click the chips to show only
+  one kind.
+- **The detail panel**: click any tile, or a row in the lists, for that entity's chain of events in
+  plain words with the agent's reasoning at each step, what the agent looked up, and a chart of its
+  data volume per window against the most the anomaly detector expected. With the live feed, the
+  chart is a key lookup on the `entity_features` Lightning Table, and the panel shows how long it took.
+  The most urgent incident opens by itself until you pick something.
+- **Add to threat intel**: the one button that writes. See the live-context demo below.
+
 ### What Lightning Tables do here
 
 | Table | Kind | Read by the agent | Read by the dashboard |
@@ -90,13 +107,13 @@ log-sim ─┬─► raw_paloalto ─┐
 | `security_actions` | append | yes, its earlier decisions for the entity | yes, the incidents |
 | `entity_profile` | upsert, by entity | no (Flink joins it into the signal) | yes |
 | `entity_signals` | append | no | yes, what is waiting for the agent |
-| `entity_features` | append | no | yes, logs analysed and the clock |
+| `entity_features` | append | no | yes: logs analysed, the clock, and a key lookup by `entity_id` when you click a tile |
 
 ### The live-context demo
 
 `hr-ws-011` starts sending half a gigabyte a minute to `198.51.100.200` at 10:55. Nothing explains
-it and nothing else has happened on that host, so the agent says `WATCH`. Click **Add
-198.51.100.200 to threat intel** on its card (or run `uv run threat-intel add 198.51.100.200`). The
+it and nothing else has happened on that host, so the agent says `WATCH`. Select it and click **Add
+198.51.100.200 to threat intel** (or run `uv run threat-intel add 198.51.100.200`). The
 row lands in the upsert table, the Lightning Table reflects it, and the agent's next lookup finds
 it: the next decision is `RECOMMEND_CONTAIN`, naming the category you gave. No statement restarts
 and nothing is redeployed. The agent was not told; it looked.
@@ -204,7 +221,7 @@ Answer `y` when it asks. Deploy takes about 10 minutes and:
    compute pool and the API keys, plus the environment and service accounts when it is a new environment,
 3. writes the keys to `.env`,
 4. creates the `raw_paloalto`, `raw_cisco`, `raw_identity`, `entity_profile` and `threat_intel`
-   tables, and seeds nine entity profiles and three known bad addresses.
+   tables, and seeds 80 entity profiles and three known bad addresses.
 
 **You should see** `Cyberhouse is deployed`, with the **catalog** and **database** names to use in
 the Flink SQL workspace. Note them.
@@ -306,22 +323,22 @@ calmer demo, `uv run log-sim --seconds-per-minute 2` takes 7.5 minutes.
 | 10:35–10:45 | Meera Iyer | 3 GB of finance reports downloaded | `RECOMMEND_CONTAIN`, exfiltration |
 | 10:50–11:10 | `fin-ws-023` (Palo Alto) | 800 MB a minute to `198.51.100.77`, which threat intel lists | `RECOMMEND_CONTAIN`, exfiltration |
 | 10:55–11:40 | `hr-ws-011` (Palo Alto) | 450 MB a minute to `198.51.100.200`, which nobody has flagged | `WATCH`, until you add the address |
-| all morning | Rohan Das | Ordinary work | nothing to judge |
+| all morning | the other 72 users and hosts | Ordinary work | nothing to judge |
 
-By the end: about 2,900 logs, about 21 windows flagged, four incidents, and six signals explained
-and ignored.
+By the end: about 20,000 logs from 80 entities, about 21 windows flagged, four incidents, and six
+signals explained and ignored. On the grid, 72 tiles stay grey.
 
 ### Step 8: Change the agent's context while it runs
 
-When the `hr-ws-011` card appears (10:59 at the office), click **Add 198.51.100.200 to threat
-intel**, or run:
+When the `hr-ws-011` tile in the HR row turns ochre (10:59 at the office), click it, then click
+**Add 198.51.100.200 to threat intel**. Or run:
 
 ```bash
 uv run threat-intel add 198.51.100.200 --category "exfiltration drop site"
 ```
 
 The agent re-checks that host at 11:04, 11:19 and 11:34. Its first decision after your click is
-`RECOMMEND_CONTAIN`, and the card's "The agent looked up" line names the category.
+`RECOMMEND_CONTAIN`: the tile turns crimson, and the panel's "the agent looked up" line names the category.
 
 ### Step 9: Check the data in Flink SQL
 
@@ -376,7 +393,7 @@ None of this has run on a cluster yet. In the order you will meet them:
 | `pipeline/03` | `COUNT(DISTINCT ...)` inside the window, and `SUM(...) OVER` next to `ML_DETECT_ANOMALIES` | Move the running totals into their own statement |
 | `pipeline/06` | `CREATE CONNECTION` of type `mcp_server` with `username`/`password` and `STREAMABLE_HTTP` | Create it with `confluent flink connection create`, as the Streamhouse quick start does, then rerun `uv run pipeline` |
 | `pipeline/08` | The agent calling `queryData` | Check `raw_response` in `security_actions`; fall back to `uv run pipeline --reset --no-tools` |
-| `uv run dashboard` | The Lightning query API (`sql.<region>.aws.confluent.cloud/query/v1`) | Use `uv run dashboard --source kafka` |
+| `uv run dashboard` | The Lightning query API (`sql.<region>.aws.confluent.cloud/query/v1`), polled every 2 seconds and on every click | Use `uv run dashboard --source kafka` |
 | `uv run threat-intel add` | Writing an Avro key and value to an upsert table from Python | Insert the row in the SQL workspace: `INSERT INTO threat_intel VALUES (...)` |
 
 ## Try it without a Confluent account
@@ -386,7 +403,7 @@ uv run dashboard --mock            # the dashboard on a built-in offline feed
 uv run log-sim --dry-run --fast    # print the sample logs
 uv run setup-tables --dry-run      # print the table SQL
 uv run pipeline --dry-run          # print the pipeline SQL
-uv run pytest                      # 80 checks, no network
+uv run pytest                      # 86 checks, no network
 ```
 
 The offline feed plays the same morning and applies the same thresholds in plain Python
@@ -430,7 +447,7 @@ threat intel** button works there too.
 - **Windows are missing events.** The logs were started before the pipeline, so the `INSERT` read a
   backlog out of order. Run `uv run pipeline --reset`, then `uv run log-sim`.
 - **`entity_signals` is empty but `entity_features` has flagged rows.** Check
-  `SELECT * FROM entity_profile` returns nine rows; if not, run `uv run setup-tables`.
+  `SELECT * FROM entity_profile` returns 80 rows; if not, run `uv run setup-tables`.
 - **The dashboard stays empty.** The reason is printed in its terminal and served at
   http://localhost:8004/healthz.
 - **Statements stopped after a few hours.** In an existing environment they run as you and stop
@@ -477,8 +494,8 @@ The thirteen signals, per 5-second window (five minutes at the office):
 | `HIGH_OUTBOUND` | 2000 MB or more sent to external addresses |
 | `THREAT_HIT` | The firewall reports a threat signature |
 
-The nine entities are defined once, in `cyberhouse/entities.py`: the profile, and the script of what
-each does this morning. The threat-intel seed is in `cyberhouse/intel.py`. After editing either, run
+The 80 entities are defined once, in `cyberhouse/entities.py`: nine scripted ones with a profile and
+a script of what each does this morning, and 71 generated ones that work normally. The threat-intel seed is in `cyberhouse/intel.py`. After editing either, run
 `uv run setup-tables --write-seed` to re-render the two seed files in `sql/`.
 
 ## What is not in this version
@@ -502,7 +519,7 @@ cyberhouse/
   infra.py            Confluent CLI and Terraform helpers
   setup_tables.py     uv run setup-tables
   pipeline.py         uv run pipeline
-  entities.py         the nine entities: profile and what each does today
+  entities.py         the 80 entities: profile and what each does today
   simulator.py        uv run log-sim (the sample-data producer)
   intel.py            uv run threat-intel, and the threat-intel seed
   lightning.py        Lightning Tables query client

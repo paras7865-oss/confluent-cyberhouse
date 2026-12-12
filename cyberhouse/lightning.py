@@ -90,7 +90,7 @@ class LightningClient:
             settings["LIGHTNING_API_SECRET"],
         )
 
-    def query(self, sql: str, max_rows: int = 1000, timeout: float = 15) -> list[dict]:
+    def query(self, sql: str, max_rows: int = 10000, timeout: float = 15) -> list[dict]:
         body = {
             "catalog_name": self.environment_id,
             "database_name": self.lkc_id,

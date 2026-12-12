@@ -9,8 +9,12 @@ reads `snapshot()`. Three feeds can fill it:
 
 Signals and decisions are keyed by (entity, time, signals), so delivering a row twice changes nothing.
 
-The snapshot is shaped for the page, which is built around incidents: an incident is an entity
-with at least one decision that is not IGNORE, shown as the chain of steps that led there.
+The snapshot is shaped for the page. Every entity gets a status for the estate grid (quiet,
+explained, flagged, watch, escalate, contain). An incident is an entity with at least one decision
+that is not IGNORE, shown as the chain of steps that led there.
+
+`activity()` is one entity's numbers per window, for the chart in the detail panel. The Kafka and
+mock feeds fill it; with the Lightning feed the server asks Lightning for it instead, by key.
 """
 
 from __future__ import annotations
@@ -24,6 +28,10 @@ PROFILE_FIELDS = ("entity_type", "display_name", "department", "criticality", "p
                   "known_devices", "expected_behaviour")
 INTEL_FIELDS = ("indicator", "category", "note", "added_by")
 MAX_IGNORED = 40
+MAX_ACTIVITY_WINDOWS = 80
+ACTIVITY_FIELDS = ("office_clock", "events", "mb_out_external", "expected_max_mb_out", "download_mb", "login_failures",
+                   "denied_connections")
+STATUS = {"WATCH": "watch", "ESCALATE_SOC": "escalate", "RECOMMEND_CONTAIN": "contain"}
 
 
 def _minutes(clock: str | None) -> int | None:
@@ -80,6 +88,7 @@ class BoardState:
             self._intel: dict[str, dict] = {}
             self._signals: dict[tuple, dict] = {}
             self._actions: dict[tuple, dict] = {}
+            self._activity: dict[str, dict[str, dict]] = {}
             self._logs = 0
             self._clock = ""
             self._missing: list[str] = []
@@ -140,6 +149,25 @@ class BoardState:
         with self._lock:
             self._logs += 1
             self._touch(record.get("office_clock"))
+
+    def add_features(self, record: dict) -> None:
+        """One entity_features row (Kafka and mock feeds): kept slim, for the activity chart."""
+        entity, when = record.get("entity_id"), record.get("office_clock")
+        if not entity or not when:
+            return
+        with self._lock:
+            windows = self._activity.setdefault(entity, {})
+            windows[when] = {field: record.get(field) for field in ACTIVITY_FIELDS}
+            while len(windows) > MAX_ACTIVITY_WINDOWS:
+                del windows[next(iter(windows))]
+
+    def activity(self, entity_id: str) -> list[dict]:
+        with self._lock:
+            return sorted(self._activity.get(entity_id, {}).values(), key=lambda row: str(row["office_clock"]))
+
+    def knows(self, entity_id: str) -> bool:
+        with self._lock:
+            return entity_id in self._profiles
 
     def add_signal(self, record: dict) -> None:
         key = self._key(record)
@@ -272,6 +300,24 @@ class BoardState:
                 for key, signal in sorted(self._signals.items(), key=lambda item: str(item[0][1]))
                 if key not in self._actions
             ]
+            worst = {incident["entity_id"]: STATUS[incident["worst_decision"]] for incident in incidents}
+            waiting = {item["entity_id"] for item in pending}
+            entities = [
+                {
+                    "entity_id": entity,
+                    "display_name": profile.get("display_name") or entity,
+                    "entity_type": profile.get("entity_type"),
+                    "department": profile.get("department") or "Other",
+                    "criticality": profile.get("criticality"),
+                    "expected_behaviour": profile.get("expected_behaviour"),
+                    # The most serious thing known about it; a signal still with the agent shows only on a calm entity.
+                    "status": worst.get(entity) or ("flagged" if entity in waiting else "explained" if entity in ignored else "quiet"),
+                }
+                for entity, profile in sorted(
+                    self._profiles.items(),
+                    key=lambda item: (str(item[1].get("department")), item[1].get("entity_type") == "host", str(item[1].get("display_name"))),
+                )
+            ]
             return {
                 "office_clock": self._clock,
                 "funnel": {
@@ -280,6 +326,7 @@ class BoardState:
                     "need_human": tally["ESCALATE_SOC"] + tally["RECOMMEND_CONTAIN"],
                     "entities": len(self._profiles),
                 },
+                "entities": entities,
                 "tally": tally,
                 "incidents": incidents,
                 "ignored": list(reversed(ignored.values()))[:MAX_IGNORED],

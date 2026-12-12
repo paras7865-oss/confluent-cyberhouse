@@ -174,7 +174,7 @@ def test_empty_state_has_no_incidents_and_is_not_live():
     snap = BoardState().snapshot()
     assert snap["incidents"] == [] and snap["ignored"] == [] and snap["pending"] == [] and snap["live"] is False
     assert snap["funnel"] == {"logs": 0, "signals": 0, "need_human": 0, "entities": 0}
-    assert snap["connection_error"] is None and snap["missing_tables"] == []
+    assert snap["connection_error"] is None and snap["missing_tables"] == [] and snap["entities"] == []
 
 
 def test_logs_alone_fill_the_funnel_and_nothing_else():
@@ -182,7 +182,8 @@ def test_logs_alone_fill_the_funnel_and_nothing_else():
     play(state, until="08:30")
     snap = state.snapshot()
     assert snap["live"] and snap["office_clock"] == "08:30"
-    assert snap["funnel"]["logs"] > 300 and snap["funnel"]["signals"] == 0 and snap["funnel"]["entities"] == 9
+    assert snap["funnel"]["logs"] > 2000 and snap["funnel"]["signals"] == 0 and snap["funnel"]["entities"] == 80
+    assert {e["status"] for e in snap["entities"]} == {"quiet"}
     assert snap["incidents"] == [] and len(snap["intel"]) == 3
 
 
@@ -200,9 +201,38 @@ def test_a_signal_waits_with_the_agent_until_it_is_answered():
 
 def test_the_funnel_counts_the_whole_morning():
     snap = full_morning()
-    assert snap["funnel"] == {"logs": len(of_kind("raw")), "signals": len(of_kind("signal")), "need_human": 9, "entities": 9}
+    assert snap["funnel"] == {"logs": len(of_kind("raw")), "signals": len(of_kind("signal")), "need_human": 9, "entities": 80}
     assert snap["tally"] == {"IGNORE": 6, "WATCH": 6, "ESCALATE_SOC": 4, "RECOMMEND_CONTAIN": 5}
     assert sum(snap["tally"].values()) == snap["funnel"]["signals"]
+
+
+def test_every_entity_has_a_status_for_the_grid_and_most_are_quiet():
+    snap = full_morning()
+    status = {e["entity_id"]: e["status"] for e in snap["entities"]}
+    assert Counter(status.values()) == {"quiet": 72, "explained": 4, "contain": 2, "escalate": 1, "watch": 1}
+    assert (status["meera.iyer"], status["svc-deploy"], status["10.0.5.31"], status["asha.rao"], status["rohan.das"]) == (
+        "contain", "escalate", "watch", "explained", "quiet")
+    departments = [e["department"] for e in snap["entities"]]
+    assert departments == sorted(departments) and set(snap["entities"][0]) == {
+        "entity_id", "display_name", "entity_type", "department", "criticality", "expected_behaviour", "status"}
+
+
+def test_a_signal_with_the_agent_marks_a_calm_entity_as_flagged():
+    state = BoardState()
+    play(state, until="08:10")
+    state.add_signal(next(s for s in of_kind("signal") if s["entity_id"] == "asha.rao"))
+    status = {e["entity_id"]: e["status"] for e in state.snapshot()["entities"]}
+    assert status["asha.rao"] == "flagged" and Counter(status.values())["quiet"] == 79
+
+
+def test_activity_is_one_entitys_windows_in_time_order():
+    state = BoardState()
+    play(state)
+    rows = state.activity("10.0.5.23")
+    assert [row["office_clock"] for row in rows] == sorted(row["office_clock"] for row in rows) and len(rows) == 45
+    assert set(rows[0]) == {"office_clock", "events", "mb_out_external", "expected_max_mb_out", "download_mb", "login_failures", "denied_connections"}
+    assert max(row["mb_out_external"] for row in rows) > 3500 and state.activity("nobody") == []
+    assert set(rows[0]) <= set(selected(pipeline_sql("03")))
 
 
 def test_incidents_are_the_entities_that_need_attention_worst_first():
@@ -379,6 +409,28 @@ def test_an_emptied_table_empties_the_page():
     assert snap["incidents"] == [] and snap["funnel"] == {"logs": 0, "signals": 0, "need_human": 0, "entities": 0}
 
 
+def test_the_chart_is_a_key_lookup_on_the_features_table():
+    asked = []
+    lookup = lightning_feed.activity_lookup(type("Client", (), {"query": lambda self, sql: asked.append(sql) or [{"office_clock": "09:04"}]})())
+    assert lookup("meera.iyer") == [{"office_clock": "09:04"}]
+    assert asked[0].endswith("FROM `entity_features` WHERE entity_id = 'meera.iyer'")
+    wanted = asked[0].split("SELECT ")[1].split(" FROM")[0].split(", ")
+    assert set(wanted) <= set(selected(pipeline_sql("03")))
+
+
+def test_the_activity_endpoint_uses_the_lookup_it_is_given_and_only_for_known_entities():
+    state = BoardState()
+    play(state)
+    asked = []
+    client = TestClient(create_app(state, source="lightning", activity_lookup=lambda entity: asked.append(entity) or [{"office_clock": "10:04"}, {"office_clock": "09:04"}]))
+    reply = client.get("/api/entity/meera.iyer/activity").json()
+    assert asked == ["meera.iyer"] and reply["served_by"] == "lightning" and reply["millis"] >= 0
+    assert [row["office_clock"] for row in reply["rows"]] == ["09:04", "10:04"]
+    assert client.get("/api/entity/x' OR '1'='1/activity").status_code == 404 and asked == ["meera.iyer"]
+    from_memory = TestClient(create_app(state, mock=True)).get("/api/entity/10.0.5.23/activity").json()
+    assert from_memory["served_by"] == "mock" and len(from_memory["rows"]) == 45
+
+
 def test_query_api_rows_get_their_names_and_types_back():
     payload = {
         "result": {
@@ -423,7 +475,7 @@ def test_the_button_refuses_anything_that_is_not_an_address():
 def test_healthz_says_where_the_page_reads_from():
     state = BoardState()
     state.set_missing(["threat_intel"])
-    assert TestClient(create_app(state, source="lightning")).get("/healthz").json() | {} == {
+    assert TestClient(create_app(state, source="lightning")).get("/healthz").json() == {
         "status": "ok", "mock": False, "live": False, "source": "lightning", "office_clock": "",
         "funnel": {"logs": 0, "signals": 0, "need_human": 0, "entities": 0},
         "tally": dict.fromkeys(DECISIONS, 0), "incidents": 0, "missing_tables": ["threat_intel"], "connection_error": None,

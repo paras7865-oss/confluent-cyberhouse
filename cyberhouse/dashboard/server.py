@@ -12,6 +12,8 @@ import asyncio
 import contextlib
 import ipaddress
 import json
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -44,9 +46,17 @@ class IntelRow(BaseModel):
     note: str = ""
 
 
-def create_app(state: BoardState, mock: bool = False, source: str = "lightning") -> FastAPI:
-    """`source` names the feed for the page: lightning, kafka or mock."""
+def create_app(
+    state: BoardState, mock: bool = False, source: str = "lightning", activity_lookup: Callable[[str], list[dict]] | None = None
+) -> FastAPI:
+    """`source` names the feed for the page: lightning, kafka or mock.
+
+    `activity_lookup` answers "this entity's numbers per window" for the detail panel. With the
+    Lightning feed it is a key lookup on the `entity_features` Lightning Table; otherwise the state
+    answers from what the feed delivered.
+    """
     source = "mock" if mock else source
+    lookup = activity_lookup or state.activity
     app = FastAPI(title="Cyberhouse")
     app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
 
@@ -69,6 +79,24 @@ def create_app(state: BoardState, mock: bool = False, source: str = "lightning")
             "missing_tables": snap["missing_tables"],
             "connection_error": snap["connection_error"],
         }
+
+    @app.get("/api/entity/{entity_id}/activity")
+    async def entity_activity(entity_id: str) -> JSONResponse:
+        if not state.knows(entity_id):  # also what keeps the id safe to put in a query
+            return JSONResponse({"error": "No such entity."}, status_code=404)
+        started = time.perf_counter()
+        try:
+            rows = await asyncio.to_thread(lookup, entity_id)
+        except Exception as error:  # noqa: BLE001 - the panel shows the reason
+            return JSONResponse({"error": str(error)}, status_code=502)
+        return JSONResponse(
+            {
+                "entity_id": entity_id,
+                "rows": sorted(rows, key=lambda row: str(row.get("office_clock"))),
+                "millis": round((time.perf_counter() - started) * 1000),
+                "served_by": "lightning" if activity_lookup is not None else source,
+            }
+        )
 
     @app.post("/api/threat-intel")
     async def add_threat_intel(row: IntelRow) -> JSONResponse:
