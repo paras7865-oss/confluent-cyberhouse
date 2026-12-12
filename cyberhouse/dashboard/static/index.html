@@ -12,87 +12,51 @@
       <h1>Cyberhouse</h1>
       <p>Attacks caught while they are still a chain of small things</p>
     </div>
-    <dl class="feeds" id="feeds" aria-label="Log feeds">
-      <div class="feed-meter" data-source="raw_paloalto"><dt>Palo Alto</dt><dd><b>0</b> logs/s</dd></div>
-      <div class="feed-meter" data-source="raw_cisco"><dt>Cisco ASA</dt><dd><b>0</b> logs/s</dd></div>
-      <div class="feed-meter" data-source="raw_identity"><dt>Identity</dt><dd><b>0</b> events/s</dd></div>
-    </dl>
-    <div class="clock"><span id="clock">--:--</span><small>at the office</small></div>
-    <div class="link" id="link" data-state="waiting"><i aria-hidden="true"></i><span id="link-text">Connecting</span></div>
+    <div class="status">
+      <div class="clock"><span id="clock">--:--</span><small>at the office</small></div>
+      <div class="link" id="link" data-state="waiting"><i aria-hidden="true"></i><span id="link-text">Connecting</span></div>
+    </div>
   </header>
 
+  <section class="funnel" aria-label="From logs to decisions">
+    <div class="stage"><b id="n-logs">0</b><span>logs analysed</span></div>
+    <div class="stage"><b id="n-signals">0</b><span>flagged by Flink</span></div>
+    <div class="stage human"><b id="n-human">0</b><span>decisions that need a person</span></div>
+    <div class="aside-count"><b id="n-ignored">0</b><span>explained by the agent and ignored</span></div>
+  </section>
+
   <div class="alert" id="alert" hidden role="alert"></div>
+  <div class="notice" id="missing" hidden></div>
 
   <main>
-    <section class="chain" aria-labelledby="chain-title">
-      <div class="section-head">
-        <h2 id="chain-title">Kill chain</h2>
-        <p>One row per user or host. Each mark is a signal, placed under the attack stage the agent named. A row that keeps moving right is an attack in progress.</p>
+    <section class="incidents" aria-labelledby="incidents-title">
+      <h2 id="incidents-title">Incidents</h2>
+      <div id="incident-list">
+        <div class="empty" id="incident-empty">
+          <strong>No incidents</strong>
+          <span id="incident-empty-text">Waiting for data. Run <code>uv run pipeline</code>, enable the Lightning Tables, then <code>uv run log-sim</code>.</span>
+        </div>
       </div>
-      <div class="chain-scroll">
-        <table class="board" id="board">
-          <thead>
-            <tr>
-              <th scope="col" class="who">Entity</th>
-              <th scope="col" class="calm">No threat<small>explained, or with the agent</small></th>
-              <th scope="col">Credential access</th>
-              <th scope="col">Initial access</th>
-              <th scope="col">Persistence</th>
-              <th scope="col">Defense evasion</th>
-              <th scope="col">Discovery</th>
-              <th scope="col">Lateral movement</th>
-              <th scope="col">Command and control</th>
-              <th scope="col">Exfiltration</th>
-            </tr>
-          </thead>
-          <tbody id="board-body">
-            <tr class="empty-row"><td colspan="10">Waiting for the entity profiles. Run <code>uv run deploy</code>, or <code>uv run setup-tables</code> for a cluster you already have.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <ul class="legend" aria-label="Decisions">
-        <li><span class="mark" data-decision="PENDING">09:20</span>with the agent</li>
-        <li><span class="mark" data-decision="IGNORE">09:20</span>ignore</li>
-        <li><span class="mark" data-decision="WATCH">10:04</span>watch</li>
-        <li><span class="mark" data-decision="ESCALATE_SOC">10:13</span>escalate to the SOC</li>
-        <li><span class="mark" data-decision="RECOMMEND_CONTAIN">10:22</span>recommend containment</li>
-      </ul>
     </section>
 
-    <section class="verdicts" aria-labelledby="verdicts-title">
-      <div class="section-head">
-        <h2 id="verdicts-title">Agent decisions</h2>
-        <p>Newest first</p>
-      </div>
-      <dl class="tally" id="tally" hidden>
-        <div data-decision="RECOMMEND_CONTAIN"><dd>0</dd><dt>contain</dt></div>
-        <div data-decision="ESCALATE_SOC"><dd>0</dd><dt>escalate</dt></div>
-        <div data-decision="WATCH"><dd>0</dd><dt>watch</dt></div>
-        <div data-decision="IGNORE"><dd>0</dd><dt>ignore</dt></div>
-      </dl>
-      <div class="locked" id="verdicts-locked">
-        <strong>No decisions yet</strong>
-        <span>The agent answers a few seconds after Flink flags something. Run <code>uv run pipeline</code>, then <code>uv run log-sim</code>.</span>
-      </div>
-      <ol class="feed" id="verdict-list" hidden></ol>
-    </section>
+    <aside>
+      <section aria-labelledby="pending-title" id="pending-section" hidden>
+        <h3 id="pending-title">With the agent now</h3>
+        <ul class="plain" id="pending-list"></ul>
+      </section>
 
-    <section class="flagged" aria-labelledby="flagged-title">
-      <div class="section-head">
-        <h2 id="flagged-title">Flagged by Flink</h2>
-        <p>Five-minute windows that needed a second look, newest first</p>
-      </div>
-      <div class="locked" id="flagged-locked">
-        <strong>Nothing flagged yet</strong>
-        <span>This fills in once the pipeline is running and the logs are flowing.</span>
-      </div>
-      <div class="flagged-scroll">
-        <table class="signals" id="signals" hidden>
-          <thead><tr><th scope="col">Time</th><th scope="col">Entity</th><th scope="col">Signals</th><th scope="col">Evidence in the window</th><th scope="col">Today so far</th></tr></thead>
-          <tbody id="signals-body"></tbody>
-        </table>
-      </div>
-    </section>
+      <section aria-labelledby="ignored-title">
+        <h3 id="ignored-title">Explained and ignored</h3>
+        <p class="hint" id="ignored-hint">Signals the agent matched to approved travel, scheduled jobs and authorised activity appear here.</p>
+        <ul class="plain" id="ignored-list"></ul>
+      </section>
+
+      <section aria-labelledby="intel-title">
+        <h3 id="intel-title">Threat intel</h3>
+        <p class="hint">Known bad addresses. The agent looks each destination up here before it decides.</p>
+        <ul class="plain intel" id="intel-list"></ul>
+      </section>
+    </aside>
   </main>
 
   <script src="/static/dashboard.js"></script>

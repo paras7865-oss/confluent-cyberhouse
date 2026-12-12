@@ -6,16 +6,16 @@ from helpers import declared_columns, output_name, pipeline_sql, selected, sourc
 
 from cyberhouse import detection
 from cyberhouse.entities import DECISIONS, ENTITIES, minutes
-from cyberhouse.pipeline import DROPS, pipeline_files
+from cyberhouse.pipeline import DROPS, PLACEHOLDER, TOOL_FILES, fill_secrets, pipeline_files, render
 from cyberhouse.simulator import DEFAULT_START, START_ALIGN_SEC, WINDOW_SEC
 
 EVENT_COLUMNS = declared_columns(pipeline_sql("01"))
 RAW = {"raw_paloalto": "01-source-raw-paloalto.sql", "raw_cisco": "02-source-raw-cisco.sql", "raw_identity": "03-source-raw-identity.sql"}
 
 
-def test_seven_statements_in_order_each_one_statement():
+def test_nine_statements_in_order_each_one_statement():
     names = [name for name, _ in pipeline_files()]
-    assert [n.split("pipeline-")[1][:2] for n in names] == ["01", "02", "03", "04", "05", "06", "07"]
+    assert [n.split("pipeline-")[1][:2] for n in names] == ["01", "02", "03", "04", "05", "06", "07", "08", "09"]
     assert all(re.fullmatch(r"[a-z0-9-]+", name) for name in names)
     assert all(not statement.endswith(";") for _, statement in pipeline_files())
     assert all(len(re.findall(r"^(?:CREATE|INSERT) ", statement, flags=re.MULTILINE)) == 1 for _, statement in pipeline_files())
@@ -50,20 +50,29 @@ def test_signals_read_only_columns_features_and_profiles_have():
 
 
 def test_actions_read_only_columns_signals_have():
-    assert set(re.findall(r"\bs\.(\w+)", pipeline_sql("07"))) <= set(selected(pipeline_sql("04")))
+    assert set(re.findall(r"\bs\.(\w+)", pipeline_sql("09"))) <= set(selected(pipeline_sql("04")))
 
 
 def test_agent_and_model_names_line_up():
     assert "CREATE MODEL IF NOT EXISTS `cyber_llm`" in pipeline_sql("05")
-    assert "USING MODEL `cyber_llm`" in pipeline_sql("06")
-    assert "CREATE AGENT IF NOT EXISTS `cyber_sentinel`" in pipeline_sql("06")
-    assert "'cyber_sentinel'," in pipeline_sql("07")
+    assert "CREATE CONNECTION IF NOT EXISTS `cyber_rtce`" in pipeline_sql("06")
+    assert "USING CONNECTION `cyber_rtce`" in pipeline_sql("07")
+    assert "CREATE TOOL IF NOT EXISTS `lightning_lookup`" in pipeline_sql("07")
+    assert "USING MODEL `cyber_llm`" in pipeline_sql("08")
+    assert "USING TOOLS `lightning_lookup`" in pipeline_sql("08")
+    assert "CREATE AGENT IF NOT EXISTS `cyber_sentinel`" in pipeline_sql("08")
+    assert "'cyber_sentinel'," in pipeline_sql("09")
+
+
+def agent_prompt(tools: bool = True) -> str:
+    text = render(pipeline_sql("08"), tools)
+    end = text.rindex("'\nUSING TOOLS") if tools else text.rindex("'\nWITH")
+    return text[text.index("USING PROMPT '") + len("USING PROMPT '") : end]
 
 
 def test_agent_prompt_has_no_unescaped_quote_and_names_every_decision_and_signal():
-    text = pipeline_sql("06")
-    prompt = text[text.index("USING PROMPT '") + len("USING PROMPT '") : text.rindex("'\nWITH")]
-    assert "'" not in prompt
+    prompt = agent_prompt()
+    assert "'" not in prompt.replace("''", "")  # a quote inside the prompt is doubled
     assert all(decision in prompt for decision in DECISIONS)
     assert {decision for entity in ENTITIES for decision in entity.expected_decisions} == set(DECISIONS)
     signal_names = set(re.findall(r"THEN '([A-Z_]+)' END", pipeline_sql("04")))
@@ -71,7 +80,7 @@ def test_agent_prompt_has_no_unescaped_quote_and_names_every_decision_and_signal
 
 
 def test_every_object_the_pipeline_creates_is_dropped():
-    created = set(re.findall(r"CREATE (?:TABLE(?: IF NOT EXISTS)?|MODEL IF NOT EXISTS|AGENT IF NOT EXISTS) `(\w+)`", "".join(s for _, s in pipeline_files())))
+    created = set(re.findall(r"^CREATE (?:TABLE|MODEL|AGENT|TOOL|CONNECTION)(?: IF NOT EXISTS)? `(\w+)`", "\n".join(s for _, s in pipeline_files()), flags=re.MULTILINE))
     assert created == {drop.split("`")[1] for drop in DROPS}
 
 
@@ -109,3 +118,47 @@ def test_the_morning_starts_early_enough_to_train_the_detector():
     first_scripted = min(minutes(step.start) for entity in ENTITIES for step in entity.script)
     quiet_windows = (first_scripted - minutes(DEFAULT_START)) // WINDOW_SEC  # one minute at the office per second
     assert quiet_windows > detection.TRAINING_WINDOWS
+
+
+# ---- the agent's Lightning lookups, and the fallback without them -------------
+
+
+def test_the_agent_looks_up_tables_that_exist_with_columns_they_have():
+    prompt = agent_prompt()
+    lookups = re.findall(r"query: SELECT (.+?) FROM (\w+) WHERE (\w+) = ''<", prompt)
+    assert [(table, key) for _, table, key in lookups] == [("security_actions", "entity_id"), ("threat_intel", "indicator")]
+    columns = {"security_actions": selected(pipeline_sql("09")), "threat_intel": source_columns("06-source-threat-intel.sql")}
+    for wanted, table, key in lookups:
+        assert set(wanted.split(", ")) | {key} <= set(columns[table])
+    assert "topic_name, query and max_result_rows" in prompt
+    assert "'allowed_tools' = 'queryData'" in pipeline_sql("07")
+
+
+def test_the_answer_format_has_a_line_for_every_parsed_column():
+    prompt, actions = agent_prompt(), pipeline_sql("09")
+    labels = re.findall(r"\}([A-Z][A-Za-z ]+):\\\*", actions)
+    assert labels == ["Decision", "Attack Stage", "Reason", "Recommended Action", "Context Used"]
+    assert all(f"\n{label}: [" in prompt for label in labels)
+    assert "exactly these 5 labeled lines" in prompt
+    assert prompt.count("\nContext Used: ") == 5  # the format line and the four examples
+
+
+def test_no_tools_drops_the_connection_the_tool_and_every_mention_of_lookups():
+    names = [name for name, _ in pipeline_files(tools=False)]
+    assert len(names) == 7 and not any(label in name for name in names for label in TOOL_FILES)
+    statements = "\n".join(statement for _, statement in pipeline_files(tools=False))
+    assert "USING TOOLS" not in statements.split("CREATE AGENT")[1].split("CREATE TABLE")[0]
+    plain = agent_prompt(tools=False)
+    assert "queryData" not in plain and "LOOKUPS" not in plain and "STEP 1: cross out" in plain
+    assert "[LOOKUPS]" not in agent_prompt() and "LOOKUPS: before deciding" in agent_prompt()
+    assert "WITH ('max_iterations'" in render(pipeline_sql("08"), tools=False)
+
+
+def test_secrets_are_placeholders_in_the_files_and_filled_only_on_submit(monkeypatch, tmp_path):
+    connection = pipeline_sql("06")
+    assert set(PLACEHOLDER.findall(connection)) == {"LIGHTNING_MCP_ENDPOINT", "LIGHTNING_API_KEY", "LIGHTNING_API_SECRET"}
+    assert not any(PLACEHOLDER.search(statement) for name, statement in pipeline_files() if "06-" not in name)
+    monkeypatch.setattr("cyberhouse.pipeline.config.load", lambda keys: {key: f"value-of-{key}" for key in keys})
+    filled = fill_secrets(connection)
+    assert "'username' = 'value-of-LIGHTNING_API_KEY'" in filled and not PLACEHOLDER.search(filled)
+    assert fill_secrets("SELECT 1") == "SELECT 1"

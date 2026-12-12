@@ -2,146 +2,185 @@
 (function () {
   "use strict";
 
-  const STAGES = ["Credential Access", "Initial Access", "Persistence", "Defense Evasion", "Discovery",
-                  "Lateral Movement", "Command and Control", "Exfiltration"];
-  const VERDICT_TEXT = {
-    IGNORE: "Ignore",
-    WATCH: "Watch",
-    ESCALATE_SOC: "Escalate to the SOC",
-    RECOMMEND_CONTAIN: "Recommend containment",
-  };
+  const VERDICT = { WATCH: "Watch", ESCALATE_SOC: "Escalate to the SOC", RECOMMEND_CONTAIN: "Containment recommended" };
+  const VERDICT_INLINE = { IGNORE: "ignored", WATCH: "watch", ESCALATE_SOC: "escalated to the SOC", RECOMMEND_CONTAIN: "containment recommended" };
+  const FEED = { lightning: "Served by Lightning Tables", kafka: "Live from Kafka", mock: "Demo feed" };
   const $ = (id) => document.getElementById(id);
-  const drawn = {};  // last drawn signature per panel, so unchanged panels are left alone
-  let freshUntil = {};  // mark key -> time until which it is outlined as new
+  const drawn = {};           // last drawn signature per section, so unchanged sections are left alone
+  const openDetails = new Set();  // incidents whose reasoning is expanded, kept across redraws
+  const seenSteps = new Map();    // step key -> time it first appeared, to outline what is new
+  const adding = new Map();       // address -> "busy" or an error message
+  let firstDraw = true;
 
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-
-  function changed(panel, data) {
+  function changed(section, data) {
     const signature = JSON.stringify(data);
-    if (drawn[panel] === signature) return false;
-    drawn[panel] = signature;
+    if (drawn[section] === signature) return false;
+    drawn[section] = signature;
     return true;
   }
+  const count = (n) => Number(n || 0).toLocaleString("en-US");
+  const sentence = (parts) => { const text = parts.join(", "); return text.charAt(0).toUpperCase() + text.slice(1); };
 
   function drawTop(snap) {
     $("clock").textContent = snap.office_clock || "--:--";
-    for (const meter of document.querySelectorAll(".feed-meter")) {
-      const source = (snap.sources || {})[meter.dataset.source] || { per_second: 0 };
-      meter.querySelector("b").textContent = Math.round(source.per_second);
-      meter.dataset.flowing = source.per_second > 0 ? "true" : "false";
-    }
-    const link = $("link");
+    $("n-logs").textContent = count(snap.funnel.logs);
+    $("n-signals").textContent = count(snap.funnel.signals);
+    $("n-human").textContent = count(snap.funnel.need_human);
+    $("n-ignored").textContent = count(snap.tally.IGNORE);
+
     const error = snap.connection_error;
-    link.dataset.state = snap.live ? "live" : error ? "down" : "waiting";
-    $("link-text").textContent = snap.live ? (snap.mock ? "Demo feed" : "Live") : error ? "Feed down" : "Waiting for logs";
-    const alert = $("alert");
-    alert.hidden = !error || snap.live;
-    if (error) alert.textContent = error.detail;
-  }
+    $("link").dataset.state = snap.live ? "live" : error ? "down" : "waiting";
+    $("link-text").textContent = snap.live ? FEED[snap.source] || "Live" : error ? "Feed down" : "Waiting for data";
+    $("alert").hidden = !error;
+    if (error) $("alert").textContent = error.detail;
 
-  function markHtml(entityId, mark, now, firstDraw) {
-    const decision = mark.decision || "PENDING";
-    const key = entityId + "|" + mark.office_clock + "|" + mark.signals + "|" + decision;
-    if (!(key in freshUntil)) freshUntil[key] = firstDraw ? 0 : now + 4000;  // marks already there on load are not news
-    const fresh = freshUntil[key] > now ? " fresh" : "";
-    const title = (mark.signals || "") + (mark.decision ? ": " + (VERDICT_TEXT[mark.decision] || mark.decision) : ": with the agent");
-    return `<span class="mark${fresh}" data-decision="${esc(decision)}" title="${esc(title)}">${esc(mark.office_clock)}</span>`;
-  }
-
-  function drawBoard(snap) {
-    const now = Date.now();
-    const anyFresh = Object.values(freshUntil).some((until) => until > now - 500);
-    if (!changed("board", snap.entities) && !anyFresh) return;
-    if (!snap.entities.length) return;
-    const firstDraw = !drawn.boardOnce;
-    const rows = snap.entities.map((entity) => {
-      const profile = entity.profile || {};
-      const cells = new Array(STAGES.length + 1).fill("");
-      for (const mark of entity.marks) {
-        const column = mark.decision && mark.decision !== "IGNORE" ? STAGES.indexOf(mark.attack_stage) + 1 : 0;
-        cells[Math.max(column, 0)] += markHtml(entity.entity_id, mark, now, firstDraw);
-      }
-      const meta = [profile.entity_type === "host" ? entity.entity_id : (profile.entity_type || "").replace("_", " "),
-                    profile.department, profile.criticality ? profile.criticality + " criticality" : ""].filter(Boolean).join(", ");
-      return `<tr data-worst="${esc(entity.worst_decision || "")}">
-        <th scope="row"><span class="entity-name">${esc(profile.display_name || entity.entity_id)}</span><span class="entity-meta">${esc(meta)}</span></th>
-        ${cells.map((html, index) => `<td class="${index === 0 ? "calm-cell" : ""}">${html}</td>`).join("")}
-      </tr>`;
-    });
-    $("board-body").innerHTML = rows.join("");
-    drawn.boardOnce = true;
-  }
-
-  function drawVerdicts(snap) {
-    const show = snap.reveal.actions;
-    $("verdicts-locked").hidden = show;
-    $("verdict-list").hidden = !show;
-    $("tally").hidden = !show;
-    if (!show) return;
-    for (const cell of document.querySelectorAll("#tally div")) {
-      cell.querySelector("dd").textContent = snap.tally[cell.dataset.decision] || 0;
+    const missing = snap.missing_tables || [];
+    $("missing").hidden = !missing.length;
+    if (missing.length) {
+      $("missing").textContent = `Enable a Lightning Table on ${missing.join(", ")} (Console, Topics, + Enable). Until then that part of the page stays empty.`;
     }
-    if (!changed("verdicts", snap.actions)) return;
-    $("verdict-list").innerHTML = snap.actions.map((action) => `
-      <li data-decision="${esc(action.decision)}">
-        <div class="line1"><span class="who">${esc(action.display_name || action.entity_id)}</span><span class="when">${esc(action.office_clock)}</span></div>
-        <div class="verdict">${esc(VERDICT_TEXT[action.decision] || action.decision || "No decision parsed")}${action.attack_stage && action.attack_stage !== "None" ? ": " + esc(action.attack_stage.toLowerCase()) : ""}</div>
-        <p class="why">${esc(action.reason || action.raw_response || "")}</p>
-        ${action.recommended_action ? `<p class="next"><b>Next step.</b> ${esc(action.recommended_action)}</p>` : ""}
-      </li>`).join("");
   }
 
-  function evidence(signal) {
-    const parts = [];
-    const names = String(signal.signals || "");
-    if (names.includes("API_KEY_CREATED")) parts.push("new API key");
-    if (names.includes("ROLE_GRANTED")) parts.push("role granted");
-    if (names.includes("AUDIT_LOGGING_DISABLED")) parts.push("audit logging switched off");
-    if (signal.login_failures) parts.push(`${signal.login_failures} failed logins`);
-    if (signal.mfa_denied) parts.push(`${signal.mfa_denied} denied MFA prompts`);
-    if (signal.login_country) parts.push(`login from ${signal.login_country} on ${signal.login_device || "no device"}`);
-    if (signal.download_mb >= 100) parts.push(`${Math.round(signal.download_mb)} MB downloaded`);
-    if (signal.distinct_internal_dsts > 3) parts.push(`${signal.distinct_internal_dsts} internal hosts tried`);
-    if (signal.distinct_dst_ports > 5) parts.push(`${signal.distinct_dst_ports} ports`);
-    if (signal.denied_connections) parts.push(`${signal.denied_connections} connections denied`);
-    if (signal.mb_out_external >= 500) parts.push(`${Math.round(signal.mb_out_external)} MB out to ${signal.top_external_dst || "external hosts"}`);
-    if (signal.threat_hits) parts.push(`${signal.threat_hits} threat signature hit`);
-    return parts.join("; ") || "see signals";
+  function outcome(incident) {
+    const minutes = incident.minutes_to_worst;
+    const after = minutes > 0 ? `, ${minutes} minutes after the first signal` : "";
+    const steps = incident.steps.length;
+    if (incident.worst_decision === "RECOMMEND_CONTAIN") {
+      return `Containment recommended at ${incident.worst_clock}${after}` + (steps > 1 ? ` (step ${incident.worst_step} of ${steps}).` : ".");
+    }
+    if (incident.worst_decision === "ESCALATE_SOC") return `Escalated to the SOC at ${incident.worst_clock}${after}.`;
+    return `Under watch since ${incident.first_clock}. Nothing explains it, and nothing has followed yet.`;
   }
 
-  function soFar(signal) {
-    const parts = [];
-    if (signal.login_failures_so_far) parts.push(`${signal.login_failures_so_far} failed logins`);
-    if (signal.mfa_denied_so_far) parts.push(`${signal.mfa_denied_so_far} MFA denials`);
-    if (signal.iam_changes_so_far) parts.push(`${signal.iam_changes_so_far} IAM changes`);
-    if (signal.denied_connections_so_far) parts.push(`${signal.denied_connections_so_far} denied connections`);
-    if (signal.threat_hits_so_far) parts.push(`${signal.threat_hits_so_far} threat hits`);
-    return parts.join("; ") || "nothing earlier";
+  function stepHtml(incident, step, now) {
+    const key = `${incident.entity_id}|${step.from}|${step.signals}|${step.decision}`;
+    if (!seenSteps.has(key)) seenSteps.set(key, firstDraw ? 0 : now);
+    const fresh = now - seenSteps.get(key) < 5000 ? " fresh" : "";
+    const when = step.count > 1 ? `${step.from} to ${step.to}, ${step.count} times` : step.from;
+    const stage = step.attack_stage && step.attack_stage !== "None" ? step.attack_stage : "";
+    return `<li class="${fresh.trim()}" data-decision="${esc(step.decision)}">
+      <div class="when">${esc(when)}</div>
+      <div class="what">${esc(sentence(step.evidence))}</div>
+      <div class="stage-name">${esc(stage)}</div>
+    </li>`;
   }
 
-  function drawSignals(snap) {
-    const show = snap.reveal.signals;
-    $("flagged-locked").hidden = show;
-    $("signals").hidden = !show;
-    if (!show || !changed("signals", snap.signals)) return;
-    $("signals-body").innerHTML = snap.signals.map((signal) => `
-      <tr>
-        <td>${esc(signal.office_clock)}</td>
-        <td>${esc(signal.display_name || signal.entity_id)}</td>
-        <td>${String(signal.signals || "").split(", ").map((name) => `<span class="tag">${esc(name.replaceAll("_", " ").toLowerCase())}</span>`).join("")}</td>
-        <td>${esc(evidence(signal))}</td>
-        <td class="dim">${esc(soFar(signal))}</td>
-      </tr>`).join("");
+  function intelHtml(incident) {
+    const address = incident.destination;
+    if (!address) return "";
+    if (incident.destination_intel) {
+      return `<div class="intel-row"><span class="intel-chip">${esc(address)} is in threat intel: ${esc(incident.destination_intel.category)}</span></div>`;
+    }
+    const state = adding.get(address);
+    const busy = state === "busy";
+    return `<div class="intel-row">
+      <button class="add-intel" data-address="${esc(address)}"${busy ? " disabled" : ""}>${busy ? "Adding" : `Add ${esc(address)} to threat intel`}</button>
+      <span class="hint">The agent checks this table before its next decision.</span>
+      ${state && !busy ? `<span class="form-error">${esc(state)}</span>` : ""}
+    </div>`;
+  }
+
+  function incidentHtml(incident, now) {
+    const profile = incident.profile || {};
+    const kind = profile.entity_type === "host" ? `host ${incident.entity_id}` : (profile.entity_type || "").replace("_", " ");
+    const meta = [kind, profile.department, profile.criticality ? `${profile.criticality} criticality` : ""].filter(Boolean).join(", ");
+    const open = openDetails.has(incident.entity_id) ? " open" : "";
+    return `<article class="incident" data-decision="${esc(incident.worst_decision)}">
+      <div class="incident-head">
+        <div><div class="who">${esc(profile.display_name || incident.entity_id)}</div><div class="meta">${esc(meta)}</div></div>
+        <div class="verdict" data-decision="${esc(incident.worst_decision)}">${esc(VERDICT[incident.worst_decision] || incident.worst_decision)}</div>
+      </div>
+      <ol class="chain">${incident.steps.map((step) => stepHtml(incident, step, now)).join("")}</ol>
+      <div class="incident-body">
+        <p class="outcome">${esc(outcome(incident))}</p>
+        ${incident.recommended_action ? `<p class="next"><b>Next step.</b> ${esc(incident.recommended_action)}</p>` : ""}
+        ${incident.context_used ? `<p class="looked"><b>The agent looked up, in Lightning Tables:</b> ${esc(incident.context_used)}</p>` : ""}
+        ${intelHtml(incident)}
+        <details data-entity="${esc(incident.entity_id)}"${open}>
+          <summary>Why the agent decided this</summary>
+          <ol>${incident.steps.map((step) => `<li><b>${esc(step.from)}, ${esc(VERDICT_INLINE[step.decision] || step.decision)}.</b> ${esc(step.reason || "")}</li>`).join("")}</ol>
+          ${profile.expected_behaviour ? `<p class="expected"><b>What the profile expects:</b> ${esc(profile.expected_behaviour)}</p>` : ""}
+        </details>
+      </div>
+    </article>`;
+  }
+
+  function drawIncidents(snap) {
+    const now = Date.now();
+    const recent = [...seenSteps.values()].some((at) => now - at < 5600);
+    if (!changed("incidents", [snap.incidents, [...adding]]) && !recent) return;
+    const list = $("incident-list");
+    if (!snap.incidents.length) {
+      const waiting = !snap.funnel.signals && !snap.tally.IGNORE;
+      const text = waiting
+        ? (snap.source === "lightning"
+            ? "Waiting for data. Run uv run pipeline, enable the Lightning Tables, then uv run log-sim."
+            : "Waiting for data. Run uv run pipeline, then uv run log-sim.")
+        : `Nothing needs a person. ${count(snap.funnel.signals)} windows flagged so far, all explained or still with the agent.`;
+      list.innerHTML = `<div class="empty"><strong>No incidents</strong><span>${esc(snap.mock && waiting ? "The demo morning is starting. The first hour at the office is quiet." : text)}</span></div>`;
+    } else {
+      list.innerHTML = snap.incidents.map((incident) => incidentHtml(incident, now)).join("");
+    }
+    firstDraw = false;
+  }
+
+  function drawAside(snap) {
+    $("pending-section").hidden = !snap.pending.length;
+    if (changed("pending", snap.pending)) {
+      $("pending-list").innerHTML = snap.pending.map((item) => `
+        <li><div class="line1"><span class="who">${esc(item.display_name)}</span><span class="when">${esc(item.office_clock)}</span></div>
+        <div class="why">${esc(sentence(item.evidence))}</div></li>`).join("");
+    }
+    if (changed("ignored", snap.ignored)) {
+      $("ignored-hint").hidden = snap.ignored.length > 0;
+      $("ignored-list").innerHTML = snap.ignored.map((item) => `
+        <li><div class="line1"><span class="who">${esc(item.display_name)}</span><span class="when">${esc(item.count > 1 ? `${item.first_clock} to ${item.office_clock}, ${item.count} times` : item.office_clock)}</span></div>
+        <div>${esc(sentence(item.evidence))}</div>
+        <div class="why">${esc(item.reason || "")}</div></li>`).join("");
+    }
+    if (changed("intel", snap.intel)) {
+      $("intel-list").innerHTML = snap.intel.map((row) => `
+        <li class="${String(row.added_by || "").startsWith("analyst") ? "new" : ""}">
+          <div class="line1"><span class="who">${esc(row.indicator)}</span><span class="when">${esc(row.added_by || "")}</span></div>
+          <div>${esc(row.category || "")}</div>
+          ${row.note ? `<div class="why">${esc(row.note)}</div>` : ""}</li>`).join("")
+        || `<li><div class="why">No rows yet.</div></li>`;
+    }
   }
 
   function draw(snap) {
     drawTop(snap);
-    drawBoard(snap);
-    drawVerdicts(snap);
-    drawSignals(snap);
+    drawIncidents(snap);
+    drawAside(snap);
   }
+
+  // Expanded reasoning stays expanded when the card is redrawn.
+  document.addEventListener("toggle", (event) => {
+    const entity = event.target.dataset && event.target.dataset.entity;
+    if (!entity) return;
+    if (event.target.open) openDetails.add(entity); else openDetails.delete(entity);
+  }, true);
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest(".add-intel");
+    if (!button) return;
+    const address = button.dataset.address;
+    adding.set(address, "busy");
+    try {
+      const response = await fetch("/api/threat-intel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indicator: address, category: "exfiltration drop site", note: "Added by an analyst from the incident" }),
+      });
+      if (response.ok) adding.delete(address);
+      else adding.set(address, (await response.json()).error || "Could not add it.");
+    } catch (error) {
+      adding.set(address, "Could not reach the dashboard server.");
+    }
+  });
 
   function connect() {
     const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);

@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0.0"]
+dev = ["pytest>=8.0.0", "httpx>=0.27"]
 
 [project.scripts]
 deploy = "cyberhouse.deploy:main"
@@ -25,6 +25,7 @@ destroy = "cyberhouse.destroy:main"
 setup-tables = "cyberhouse.setup_tables:main"
 pipeline = "cyberhouse.pipeline:main"
 log-sim = "cyberhouse.simulator:main"
+threat-intel = "cyberhouse.intel:main"
 setup-rtce = "cyberhouse.setup_rtce:main"
 dashboard = "cyberhouse.dashboard.app:main"
 

@@ -91,7 +91,8 @@ class Entity:
 
 SMB_RDP_PORTS = (445, 3389, 22, 5985)
 BACKUP_PROVIDER = "203.0.113.50"
-EXFIL_DESTINATION = "198.51.100.77"
+EXFIL_DESTINATION = "198.51.100.77"  # already in the threat-intel seed
+LEAK_DESTINATION = "198.51.100.200"  # not in threat intel until someone adds it during the demo
 
 ENTITIES: tuple[Entity, ...] = (
     Entity(
@@ -218,8 +219,10 @@ ENTITIES: tuple[Entity, ...] = (
         known_devices="",
         expected_behaviour="HR workstation; talks to the file server 10.0.1.10 and to SaaS sites over 443, a few MB at a time",
         log_source="paloalto",
-        scenario="Quiet control host: ordinary web and file-server traffic",
-        expected_decisions=(),
+        scenario="A slow leak: half a gigabyte a minute to an address nobody has flagged. Add the address to "
+        "threat intel during the demo and the agent's next decision changes",
+        expected_decisions=(WATCH,),  # (WATCH, RECOMMEND_CONTAIN) once the destination is in threat intel
+        script=(Step("TRANSFER", "10:55", "11:40", mb=450, dst=LEAK_DESTINATION),),
     ),
     Entity(
         entity_id="10.0.9.10",
