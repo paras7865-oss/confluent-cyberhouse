@@ -1,0 +1,13 @@
+# Secrets: written by `uv run deploy`, never committed
+.env
+.env.backup
+credentials.env
+terraform/**/terraform.tfvars
+terraform/**/terraform.tfstate*
+terraform/**/.terraform/
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tmp/

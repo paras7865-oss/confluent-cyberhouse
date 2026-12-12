@@ -1,0 +1,98 @@
+"""The scripted morning produces the logs each scenario needs, and the SQL matches the code."""
+
+from collections import Counter
+
+from helpers import source_columns
+
+from cyberhouse import config
+from cyberhouse.entities import BACKUP_PROVIDER, BY_ID, ENTITIES, EXFIL_DESTINATION, minutes, render_seed_sql
+from cyberhouse.setup_tables import SEED_FILE, TABLES, sql_files
+from cyberhouse.simulator import CISCO, IDENTITY, KEY_FIELD, MB, PALOALTO, TOPICS, workday
+
+EVENTS = [(minute, topic, event) for minute, events in workday() for topic, event in events]
+TABLE_FILE = {PALOALTO: "01-source-raw-paloalto.sql", CISCO: "02-source-raw-cisco.sql", IDENTITY: "03-source-raw-identity.sql"}
+
+
+def of(entity_id: str, topic: str) -> list[tuple[int, dict]]:
+    return [(minute, e) for minute, t, e in EVENTS if t == topic and e[KEY_FIELD[topic]] == entity_id]
+
+
+def test_same_seed_same_events():
+    assert list(workday("08:00", "08:30", 1)) == list(workday("08:00", "08:30", 1))
+    assert list(workday("08:00", "08:30", 1)) != list(workday("08:00", "08:30", 2))
+
+
+def test_every_event_has_exactly_its_table_columns():
+    for topic in TOPICS:
+        event = next(e for _, t, e in EVENTS if t == topic)
+        assert [*event, "event_time"] == source_columns(TABLE_FILE[topic])
+
+
+def test_every_entity_logs_only_through_its_own_source():
+    topic_of = {"paloalto": PALOALTO, "cisco": CISCO, "identity": IDENTITY}
+    seen = {(e[KEY_FIELD[topic]], topic) for _, topic, e in EVENTS}
+    assert seen == {(entity.entity_id, topic_of[entity.log_source]) for entity in ENTITIES}
+
+
+def test_every_host_has_background_traffic_every_minute():
+    for entity in (e for e in ENTITIES if e.is_host):
+        topic = PALOALTO if entity.log_source == "paloalto" else CISCO
+        assert {minute for minute, _ in of(entity.entity_id, topic)} == set(range(minutes("08:00"), minutes("11:30") + 1))
+
+
+def test_meera_is_taken_over_step_by_step():
+    kinds = [(minute, e["event_type"], e["country"]) for minute, e in of("meera.iyer", IDENTITY) if e["event_type"] != "DATA_DOWNLOAD"]
+    assert kinds[0] == (minutes("08:12"), "LOGIN_SUCCESS", "IN")
+    assert Counter(kind for _, kind, country in kinds if country == "RO") == {
+        "LOGIN_FAILURE": 20, "MFA_DENIED": 4, "MFA_APPROVED": 1, "LOGIN_SUCCESS": 1, "API_KEY_CREATED": 1,
+    }
+    takeover = [minute for minute, kind, country in kinds if country == "RO"]
+    assert takeover == sorted(takeover)
+    bulk = [e["bytes"] for minute, e in of("meera.iyer", IDENTITY) if e["event_type"] == "DATA_DOWNLOAD" and e["country"] == "RO"]
+    assert len(bulk) == 10 and all(size == 300 * MB for size in bulk)
+
+
+def test_vikram_mistypes_his_password_inside_one_window():
+    rows = [(minute, e["event_type"]) for minute, e in of("vikram.nair", IDENTITY)]
+    assert [kind for _, kind in rows] == ["LOGIN_FAILURE"] * 3 + ["LOGIN_SUCCESS"]
+    assert {(minute - minutes("08:00")) // 5 for minute, _ in rows} == {13}
+
+
+def test_the_backup_and_the_exfiltration_go_to_different_places():
+    backup = [e for _, e in of("10.0.9.10", CISCO) if e["bytes"] > 100 * MB]
+    assert {e["dst_ip"] for e in backup} == {BACKUP_PROVIDER} and len(backup) == 30
+    exfil = [e for _, e in of("10.0.5.23", PALOALTO) if e["bytes_sent"] > 100 * MB]
+    assert {e["dst"] for e in exfil} == {EXFIL_DESTINATION} and len(exfil) == 20
+    assert BACKUP_PROVIDER in BY_ID["10.0.9.10"].expected_behaviour
+    assert EXFIL_DESTINATION not in BY_ID["10.0.5.23"].expected_behaviour
+
+
+def test_the_workstation_tries_only_smb_and_rdp_and_the_scanner_tries_everything():
+    workstation = [e for minute, e in of("10.0.5.23", PALOALTO) if minutes("10:30") <= minute < minutes("10:45") and e["dst"].startswith("10.0.") and e["dst"] != "10.0.1.10"]
+    assert len(workstation) == 15 * 8 and {e["dport"] for e in workstation} <= {445, 3389, 22, 5985}
+    assert 0.5 < sum(e["action"] == "deny" for e in workstation) / len(workstation) < 0.9
+    scanner = [e for minute, e in of("10.0.2.5", CISCO) if minutes("09:45") <= minute < minutes("10:15") and e["dst_ip"] != "10.0.1.10" and e["dst_ip"].startswith("10.0.")]
+    assert len({e["dst_port"] for e in scanner}) > 100
+
+
+def test_only_the_palo_alto_feed_reports_a_threat():
+    threats = [e for _, t, e in EVENTS if t == PALOALTO and e["log_type"] == "THREAT"]
+    assert len(threats) == 1 and threats[0]["src"] == "10.0.5.23" and threats[0]["threat_name"]
+
+
+def test_control_entities_do_nothing_scripted():
+    assert [e["event_type"] for _, e in of("rohan.das", IDENTITY) if e["event_type"] != "DATA_DOWNLOAD"] == ["LOGIN_SUCCESS"]
+    assert all(e["bytes_sent"] <= 20 * MB and e["action"] == "allow" for _, e in of("10.0.5.31", PALOALTO))
+
+
+def test_seed_file_matches_the_profiles():
+    assert (config.SQL_DIR / SEED_FILE).read_text(encoding="utf-8") == render_seed_sql()
+    assert render_seed_sql().count("\n  ('") == len(ENTITIES) == 9
+    assert len(source_columns("04-source-entity-profile.sql")) == 9
+
+
+def test_sql_files_run_in_dependency_order():
+    names = [name for name, _ in sql_files()]
+    assert names == sorted(names) and names[-1] == SEED_FILE
+    assert all(not sql.endswith(";") for _, sql in sql_files())
+    assert all(any(f"`{table}`" in sql for _, sql in sql_files()) for table in TABLES)

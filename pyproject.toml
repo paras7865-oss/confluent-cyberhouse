@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cyberhouse"
+version = "0.1.0"
+description = "Cyberhouse: security logs on Confluent Cloud, with a streaming agent that spots attack chains early."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "python-dotenv>=1.0.0,<2.0",
+    "requests>=2.31.0",
+    "confluent-kafka[avro,schema-registry]>=2.4.0",
+    "fastapi>=0.110.0,<1.0",
+    "uvicorn[standard]>=0.29.0,<1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+deploy = "cyberhouse.deploy:main"
+destroy = "cyberhouse.destroy:main"
+setup-tables = "cyberhouse.setup_tables:main"
+pipeline = "cyberhouse.pipeline:main"
+log-sim = "cyberhouse.simulator:main"
+setup-rtce = "cyberhouse.setup_rtce:main"
+dashboard = "cyberhouse.dashboard.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cyberhouse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
