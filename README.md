@@ -383,6 +383,11 @@ In Claude Code, run `/mcp` and check that `cyberhouse-rtce` shows as connected. 
 Which entities did the Cyber Sentinel agent want contained this morning, and why?
 ```
 
+Claude Code answers from the live `security_actions` Lightning Table. This is from a real run of the
+pipeline on Confluent Cloud:
+
+![Claude Code answering the question from the security_actions topic: it names Meera Iyer's account and fin-ws-023 as the two entities the agent wanted contained, with the evidence and recommended action for each](docs/images/claude-code-rtce.png)
+
 ```text
 Write the incident timeline for meera.iyer from the live data, one line per attack stage.
 ```
