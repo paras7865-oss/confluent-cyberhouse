@@ -3,6 +3,7 @@
 --   Cisco ASA   src_ip / dst_ip / dst_port / acl_action permit|deny
 --   Identity    user_id / event_type / country / device_id
 -- This statement keeps running; it is the only place that knows the vendor formats.
+-- `bytes` is always in backticks: BYTES is a reserved word in Flink SQL.
 INSERT INTO `security_events`
 SELECT
   event_time,
@@ -13,7 +14,7 @@ SELECT
   dst AS dst_ip,
   dport AS dst_port,
   dst LIKE '10.%' AS is_internal_dst,
-  bytes_sent AS bytes,
+  bytes_sent AS `bytes`,
   CAST(NULL AS STRING) AS country,
   CAST(NULL AS STRING) AS device_id
 FROM `raw_paloalto`
@@ -27,7 +28,7 @@ SELECT
   dst_ip,
   dst_port,
   dst_ip LIKE '10.%' AS is_internal_dst,
-  bytes,
+  `bytes`,
   CAST(NULL AS STRING) AS country,
   CAST(NULL AS STRING) AS device_id
 FROM `raw_cisco`
@@ -41,7 +42,7 @@ SELECT
   CAST(NULL AS STRING) AS dst_ip,
   CAST(NULL AS INT) AS dst_port,
   FALSE AS is_internal_dst,
-  bytes,
+  `bytes`,
   country,
   device_id
 FROM `raw_identity`;

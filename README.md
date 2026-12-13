@@ -11,7 +11,7 @@ Built on the Confluent Streamhouse: **Flink SQL** detects, a **Streaming Agent**
 
 > [!NOTE]
 > **Status (12 Dec 2026).** The sample-data producer, the offline detection rules, the dashboard and
-> the 86 tests run and pass locally. Nothing has been run against a Confluent Cloud cluster yet. The
+> the 87 tests run and pass locally. Nothing has been run against a Confluent Cloud cluster yet. The
 > SQL follows statements that work in the Energy Guardian and Telemetry Intelligence repos, and the
 > agent's tool follows Confluent's Streamhouse quick start. The parts that are new here, and so the
 > first to check on a cluster, are listed under [First run checklist](#first-run-checklist).
@@ -430,7 +430,7 @@ uv run dashboard --mock            # the dashboard on a built-in offline feed
 uv run log-sim --dry-run --fast    # print the sample logs
 uv run setup-tables --dry-run      # print the table SQL
 uv run pipeline --dry-run          # print the pipeline SQL
-uv run pytest                      # 86 checks, no network
+uv run pytest                      # 87 checks, no network
 ```
 
 The offline feed plays the same morning and applies the same thresholds in plain Python
