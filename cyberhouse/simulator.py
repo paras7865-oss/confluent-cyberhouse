@@ -1,7 +1,7 @@
 """``log-sim`` — the sample-data producer: stream security logs into the three raw topics.
 
-Plays one morning at the office (08:00-11:30 by default). One real second is one minute at the
-office, so the morning takes 3.5 minutes. Every tick produces ordinary background traffic for
+Plays one morning at the office (08:00-11:45 by default). One real second is one minute at the
+office, so the morning takes 3 minutes 45 seconds. Every tick produces ordinary background traffic for
 every host and user, plus whatever each entity's script says happens at that minute:
 
   raw_paloalto   Palo Alto style traffic and threat logs   (hosts behind pa-fw-01)
@@ -12,7 +12,7 @@ every host and user, plus whatever each entity's script says happens at that min
 time at the office (what the agent compares with scheduled jobs and working hours).
 
   uv run log-sim                          # one morning, live
-  uv run log-sim --seconds-per-minute 2   # slower: a 7-minute morning
+  uv run log-sim --seconds-per-minute 2   # slower: a 7.5-minute morning
   uv run log-sim --dry-run --fast         # print the events, no Kafka, no waiting
   uv run log-sim --seed 7                 # different noise, same scenarios
 
@@ -41,7 +41,7 @@ KEY_FIELD = {PALOALTO: "src", CISCO: "src_ip", IDENTITY: "user_id"}
 # 60 quiet minutes before anything scripted happens at 09:05: the anomaly detector in pipeline/03
 # says nothing for an entity's first 12 five-second windows.
 DEFAULT_START = "08:00"
-DEFAULT_END = "11:30"
+DEFAULT_END = "11:45"
 WINDOW_SEC = 5  # pipeline/03 groups events into 5-second windows
 START_ALIGN_SEC = 15  # pipeline/04 re-checks standing network conditions on 15-second boundaries
 MB = 1_000_000
@@ -270,7 +270,7 @@ def main() -> None:
         type=float,
         default=1.0,
         metavar="N",
-        help="Real seconds per minute at the office (default 1: a 3.5-minute morning)",
+        help="Real seconds per minute at the office (default 1: a 3 minute 45 second morning)",
     )
     parser.add_argument("--seed", type=int, default=42, help="Seed for the background noise (default 42)")
     parser.add_argument("--dry-run", action="store_true", help="Print events as JSON lines instead of producing")

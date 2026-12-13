@@ -1,10 +1,11 @@
 """Kafka -> BoardState consumer for the dashboard.
 
-Reads six topics with the Kafka and Schema Registry keys in `.env`:
+The fallback feed (`uv run dashboard --source kafka`), for when Lightning Tables cannot be queried.
+Reads eight topics with the Kafka and Schema Registry keys in `.env`:
 
   - `raw_paloalto`, `raw_cisco`, `raw_identity` from the latest offset: only counted, to show the
     three log feeds flowing. A live view, not a replay of every log.
-  - `entity_profile`, `entity_signals`, `security_actions` from the earliest offset, so a dashboard
+  - `entity_profile`, `threat_intel`, `entity_features`, `entity_signals`, `security_actions` from the earliest offset, so a dashboard
     opened mid-demo still shows the profiles and what was already decided.
 
 `entity_signals` and `security_actions` do not exist until `uv run pipeline` has run. Subscribing
@@ -12,8 +13,8 @@ to a missing topic is fine: the consumer picks it up on a later metadata refresh
 UNKNOWN_TOPIC noise is kept quiet. Every other error is said once in the terminal and published
 into BoardState, so the page and `/healthz` carry the cause of an empty board.
 
-`entity_profile` is an upsert table keyed by `entity_id`, so Flink puts `entity_id` in the message
-key, not the value. That one key is decoded and merged back in; no other key is read.
+`entity_profile` and `threat_intel` are upsert tables, so Flink puts their primary key in the message
+key, not the value. Those keys are decoded and merged back in; no other key is read.
 """
 
 from __future__ import annotations
@@ -31,8 +32,9 @@ from cyberhouse.dashboard.state import SOURCES, BoardState
 
 logger = logging.getLogger("dashboard.consumer")
 
-PROFILES, SIGNALS, ACTIONS = "entity_profile", "entity_signals", "security_actions"
-ALL_TOPICS = [*SOURCES, PROFILES, SIGNALS, ACTIONS]
+PROFILES, INTEL, FEATURES, SIGNALS, ACTIONS = "entity_profile", "threat_intel", "entity_features", "entity_signals", "security_actions"
+ALL_TOPICS = [*SOURCES, PROFILES, INTEL, FEATURES, SIGNALS, ACTIONS]
+KEY_COLUMN = {PROFILES: "entity_id", INTEL: "indicator"}  # upsert tables: the primary key lives in the message key
 LATEST_TOPICS = set(SOURCES)
 
 REMEDIATION = "Run `uv run deploy` again to rewrite .env."
@@ -135,8 +137,8 @@ def _build_deserializer(settings: dict[str, str]) -> AvroDeserializer:
     return AvroDeserializer(registry, schema_str=None)
 
 
-def profile_entity_id(deserialize, raw_key: bytes | None, reporter: ConsumerErrorReporter | None = None) -> str | None:
-    """The entity_id from an entity_profile message key.
+def key_column(deserialize, topic: str, raw_key: bytes | None, reporter: ConsumerErrorReporter | None = None) -> str | None:
+    """The primary-key value from an upsert table's message key.
 
     Flink registers a single-column primary key either as a record wrapping the column or as a bare
     string, so both shapes are accepted.
@@ -144,13 +146,13 @@ def profile_entity_id(deserialize, raw_key: bytes | None, reporter: ConsumerErro
     if raw_key is None:
         return None
     try:
-        key = deserialize(raw_key, SerializationContext(PROFILES, MessageField.KEY))
+        key = deserialize(raw_key, SerializationContext(topic, MessageField.KEY))
     except Exception as exc:  # a bad key must not stop the tail
         if reporter is not None:
-            reporter.deserialize_error(PROFILES, exc, field="key")
+            reporter.deserialize_error(topic, exc, field="key")
         return None
     if isinstance(key, dict):
-        return key.get("entity_id")
+        return key.get(KEY_COLUMN[topic])
     return key if isinstance(key, str) else None
 
 
@@ -182,6 +184,8 @@ def run_consumer(state: BoardState, stop) -> None:
     routes = {
         **{source: (lambda record, source=source: state.count_event(source, record)) for source in SOURCES},
         PROFILES: state.update_profile,
+        INTEL: state.update_intel,
+        FEATURES: state.add_features,
         SIGNALS: state.add_signal,
         ACTIONS: state.add_action,
     }
@@ -201,11 +205,12 @@ def run_consumer(state: BoardState, stop) -> None:
                 continue
             if value is None:
                 continue
-            if topic == PROFILES and "entity_id" not in value:
-                entity = profile_entity_id(deserialize, message.key(), reporter)
-                if entity is None:
+            column = KEY_COLUMN.get(topic)
+            if column and column not in value:
+                key = key_column(deserialize, topic, message.key(), reporter)
+                if key is None:
                     continue
-                value["entity_id"] = entity
+                value[column] = key
             routes[topic](value)
             reporter.clear()
     except Exception as exc:

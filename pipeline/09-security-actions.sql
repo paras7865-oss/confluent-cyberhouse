@@ -1,4 +1,5 @@
--- Step 7: run the agent on every signal and split its answer into columns.
+-- Step 9: run the agent on every signal and split its answer into columns.
+-- context_used is the agent's own account of what its Lightning Table lookups returned.
 -- raw_response keeps the full answer, for when a column comes back NULL.
 CREATE TABLE `security_actions` DISTRIBUTED INTO 1 BUCKETS WITH ('changelog.mode' = 'append', 'kafka.consumer.isolation-level' = 'read-uncommitted') AS
 SELECT
@@ -8,10 +9,12 @@ SELECT
   s.criticality,
   s.office_clock,
   s.signals,
+  s.top_external_dst,
   TRIM(REGEXP_EXTRACT(r.response, '\*{0,2}Decision:\*{0,2}\s*([A-Z_]+)', 1)) AS decision,
   TRIM(REGEXP_EXTRACT(r.response, '\*{0,2}Attack Stage:\*{0,2}\s*([^\n]+)', 1)) AS attack_stage,
   TRIM(REGEXP_EXTRACT(r.response, '\*{0,2}Reason:\*{0,2}\s*([^\n]+)', 1)) AS reason,
   NULLIF(TRIM(REGEXP_EXTRACT(r.response, '\*{0,2}Recommended Action:\*{0,2}\s*([^\n]+)', 1)), 'N/A') AS recommended_action,
+  TRIM(REGEXP_EXTRACT(r.response, '\*{0,2}Context Used:\*{0,2}\s*([^\n]+)', 1)) AS context_used,
   r.agent_status,
   r.response AS raw_response
 FROM `entity_signals` /*+ OPTIONS('scan.startup.mode'='earliest-offset') */ AS s,

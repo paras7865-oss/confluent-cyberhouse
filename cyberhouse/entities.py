@@ -1,4 +1,8 @@
-"""The nine simulated entities: their profile, and what each one does this morning.
+"""The 80 simulated entities: their profile, and what each one does this morning.
+
+Nine are scripted: seven scenarios and two that the scenarios need for contrast. The other 71 are
+ordinary staff and machines doing ordinary things, generated below. They are the point of the
+demo as much as the attacks are: an organisation is mostly quiet, and the agent has to leave it alone.
 
 Single source of truth for both sides of the demo: `sql/05-seed-entity-profile.sql` is rendered
 from the profiles here (`render_seed_sql`, kept identical by tests/test_scenarios.py), and the
@@ -91,9 +95,10 @@ class Entity:
 
 SMB_RDP_PORTS = (445, 3389, 22, 5985)
 BACKUP_PROVIDER = "203.0.113.50"
-EXFIL_DESTINATION = "198.51.100.77"
+EXFIL_DESTINATION = "198.51.100.77"  # already in the threat-intel seed
+LEAK_DESTINATION = "198.51.100.200"  # not in threat intel until someone adds it during the demo
 
-ENTITIES: tuple[Entity, ...] = (
+SCRIPTED: tuple[Entity, ...] = (
     Entity(
         entity_id="asha.rao",
         entity_type="user",
@@ -218,8 +223,10 @@ ENTITIES: tuple[Entity, ...] = (
         known_devices="",
         expected_behaviour="HR workstation; talks to the file server 10.0.1.10 and to SaaS sites over 443, a few MB at a time",
         log_source="paloalto",
-        scenario="Quiet control host: ordinary web and file-server traffic",
-        expected_decisions=(),
+        scenario="A slow leak: half a gigabyte a minute to an address nobody has flagged. Add the address to "
+        "threat intel during the demo and the agent's next decision changes",
+        expected_decisions=(WATCH,),  # (WATCH, RECOMMEND_CONTAIN) once the destination is in threat intel
+        script=(Step("TRANSFER", "10:55", "11:40", mb=450, dst=LEAK_DESTINATION),),
     ),
     Entity(
         entity_id="10.0.9.10",
@@ -256,7 +263,67 @@ ENTITIES: tuple[Entity, ...] = (
     ),
 )
 
+# ---- everyone else: ordinary staff and machines ------------------------------------
+
+DEPARTMENTS = ("Engineering", "Sales", "Finance", "HR", "Operations", "Legal", "Platform", "Security")
+CRITICALITY = {"Finance": "high", "Platform": "high", "Security": "high", "Legal": "medium"}
+FIRST_NAMES = ("Aarav", "Diya", "Kabir", "Ananya", "Ishaan", "Saanvi", "Arjun", "Kavya", "Rahul", "Neha", "Siddharth", "Pooja",
+               "Aditya", "Riya", "Karthik", "Sneha", "Manish", "Divya", "Nikhil", "Shreya", "Varun", "Tanvi", "Gaurav", "Lakshmi")
+LAST_NAMES = ("Sharma", "Patel", "Reddy", "Menon", "Gupta", "Kapoor", "Joshi", "Pillai", "Bose", "Chopra", "Verma", "Kulkarni")
+BACKGROUND_USERS = 44
+BACKGROUND_HOSTS = 27
+HOST_KINDS = (("ws", "workstation"), ("ws", "workstation"), ("srv", "application server"))
+
+
+def _background() -> tuple[Entity, ...]:
+    """71 quiet entities, the same every time: 44 users and 27 hosts spread over eight departments."""
+    quiet: list[Entity] = []
+    for index in range(BACKGROUND_USERS):
+        first, last = FIRST_NAMES[index % len(FIRST_NAMES)], LAST_NAMES[(index * 5 + index // len(FIRST_NAMES)) % len(LAST_NAMES)]
+        department = DEPARTMENTS[index % len(DEPARTMENTS)]
+        quiet.append(
+            Entity(
+                entity_id=f"{first}.{last}".lower(),
+                entity_type="user",
+                display_name=f"{first} {last}",
+                department=department,
+                criticality=CRITICALITY.get(department, "medium"),
+                privileged=department in ("Platform", "Security") and index % 3 == 0,
+                usual_countries="IN",
+                known_devices=f"LT-{first.upper()}-{10 + index:02d}",
+                expected_behaviour="Office hours 09:00-18:00 IST; no travel planned",
+                log_source="identity",
+                scenario="Ordinary work",
+                expected_decisions=(),
+                morning_login=clock(minutes("08:03") + (index * 7) % 52),
+            )
+        )
+    for index in range(BACKGROUND_HOSTS):
+        department = DEPARTMENTS[(index * 3) % len(DEPARTMENTS)]
+        short, kind = HOST_KINDS[index % len(HOST_KINDS)]
+        quiet.append(
+            Entity(
+                entity_id=f"10.0.{20 + index % 8}.{11 + index}",
+                entity_type="host",
+                display_name=f"{department[:3].lower()}-{short}-{101 + index}",
+                department=department,
+                criticality=CRITICALITY.get(department, "medium") if short == "ws" else "high",
+                privileged=False,
+                usual_countries="",
+                known_devices="",
+                expected_behaviour=f"{department} {kind}; talks to the file server 10.0.1.10 and to SaaS sites over 443, a few MB at a time",
+                log_source="paloalto" if index % 2 == 0 else "cisco",
+                scenario="Ordinary traffic",
+                expected_decisions=(),
+            )
+        )
+    return tuple(quiet)
+
+
+BACKGROUND = _background()
+ENTITIES: tuple[Entity, ...] = SCRIPTED + BACKGROUND
 BY_ID = {entity.entity_id: entity for entity in ENTITIES}
+assert len(BY_ID) == len(ENTITIES), "entity ids must be unique"
 
 
 def _sql_str(value: str) -> str:
@@ -272,7 +339,7 @@ def render_seed_sql() -> str:
         for e in ENTITIES
     )
     return (
-        "-- The nine entity profiles. Rendered from cyberhouse/entities.py: edit the profiles there,\n"
+        "-- The 80 entity profiles. Rendered from cyberhouse/entities.py: edit the profiles there,\n"
         "-- then run `uv run setup-tables --write-seed`. Running this again is harmless (upsert by entity_id).\n"
         "INSERT INTO `entity_profile` VALUES\n" + rows + ";\n"
     )

@@ -4,9 +4,9 @@ from collections import Counter
 
 from helpers import source_columns
 
-from cyberhouse import config
-from cyberhouse.entities import BACKUP_PROVIDER, BY_ID, ENTITIES, EXFIL_DESTINATION, minutes, render_seed_sql
-from cyberhouse.setup_tables import SEED_FILE, TABLES, sql_files
+from cyberhouse import config, intel
+from cyberhouse.entities import BACKGROUND, BACKUP_PROVIDER, BY_ID, ENTITIES, EXFIL_DESTINATION, LEAK_DESTINATION, SCRIPTED, minutes, render_seed_sql
+from cyberhouse.setup_tables import INTEL_SEED_FILE, SEED_FILE, TABLES, sql_files
 from cyberhouse.simulator import CISCO, IDENTITY, KEY_FIELD, MB, PALOALTO, TOPICS, workday
 
 EVENTS = [(minute, topic, event) for minute, events in workday() for topic, event in events]
@@ -37,7 +37,7 @@ def test_every_entity_logs_only_through_its_own_source():
 def test_every_host_has_background_traffic_every_minute():
     for entity in (e for e in ENTITIES if e.is_host):
         topic = PALOALTO if entity.log_source == "paloalto" else CISCO
-        assert {minute for minute, _ in of(entity.entity_id, topic)} == set(range(minutes("08:00"), minutes("11:30") + 1))
+        assert {minute for minute, _ in of(entity.entity_id, topic)} == set(range(minutes("08:00"), minutes("11:45") + 1))
 
 
 def test_meera_is_taken_over_step_by_step():
@@ -67,6 +67,13 @@ def test_the_backup_and_the_exfiltration_go_to_different_places():
     assert EXFIL_DESTINATION not in BY_ID["10.0.5.23"].expected_behaviour
 
 
+def test_the_slow_leak_goes_somewhere_threat_intel_does_not_know_yet():
+    leak = [e for _, e in of("10.0.5.31", PALOALTO) if e["bytes_sent"] > 100 * MB]
+    assert {e["dst"] for e in leak} == {LEAK_DESTINATION} and len(leak) == 45
+    known = {row["indicator"] for row in intel.SEED}
+    assert EXFIL_DESTINATION in known and LEAK_DESTINATION not in known and BACKUP_PROVIDER not in known
+
+
 def test_the_workstation_tries_only_smb_and_rdp_and_the_scanner_tries_everything():
     workstation = [e for minute, e in of("10.0.5.23", PALOALTO) if minutes("10:30") <= minute < minutes("10:45") and e["dst"].startswith("10.0.") and e["dst"] != "10.0.1.10"]
     assert len(workstation) == 15 * 8 and {e["dport"] for e in workstation} <= {445, 3389, 22, 5985}
@@ -82,17 +89,35 @@ def test_only_the_palo_alto_feed_reports_a_threat():
 
 def test_control_entities_do_nothing_scripted():
     assert [e["event_type"] for _, e in of("rohan.das", IDENTITY) if e["event_type"] != "DATA_DOWNLOAD"] == ["LOGIN_SUCCESS"]
-    assert all(e["bytes_sent"] <= 20 * MB and e["action"] == "allow" for _, e in of("10.0.5.31", PALOALTO))
+    assert not BY_ID["rohan.das"].script and BY_ID["rohan.das"].expected_decisions == ()
+
+
+def test_the_rest_of_the_organisation_is_ordinary():
+    assert (len(SCRIPTED), len(BACKGROUND)) == (9, 71) and len({e.display_name for e in ENTITIES}) == 80
+    assert all(not e.script and e.expected_decisions == () and e.explains is None for e in BACKGROUND)
+    assert all(e.morning_login and "08:00" < e.morning_login < "09:00" for e in BACKGROUND if not e.is_host)
+    quiet_ids = {e.entity_id for e in BACKGROUND}
+    for _, topic, event in EVENTS:
+        if event[KEY_FIELD[topic]] not in quiet_ids:
+            continue
+        if topic == IDENTITY:
+            assert event["event_type"] in ("LOGIN_SUCCESS", "DATA_DOWNLOAD") and event["country"] == "IN" and event["bytes"] <= 30 * MB
+        else:
+            sent = event["bytes_sent"] if topic == PALOALTO else event["bytes"]
+            assert sent <= 20 * MB and event.get("action", event.get("acl_action")) in ("allow", "permit")
 
 
 def test_seed_file_matches_the_profiles():
     assert (config.SQL_DIR / SEED_FILE).read_text(encoding="utf-8") == render_seed_sql()
-    assert render_seed_sql().count("\n  ('") == len(ENTITIES) == 9
+    assert render_seed_sql().count("\n  ('") == len(ENTITIES) == 80
     assert len(source_columns("04-source-entity-profile.sql")) == 9
+    assert (config.SQL_DIR / INTEL_SEED_FILE).read_text(encoding="utf-8") == intel.render_seed_sql()
+    assert tuple(source_columns("06-source-threat-intel.sql")) == intel.COLUMNS
 
 
 def test_sql_files_run_in_dependency_order():
     names = [name for name, _ in sql_files()]
-    assert names == sorted(names) and names[-1] == SEED_FILE
+    assert names == sorted(names) and names.index("04-source-entity-profile.sql") < names.index(SEED_FILE)
+    assert names[-1] == INTEL_SEED_FILE
     assert all(not sql.endswith(";") for _, sql in sql_files())
     assert all(any(f"`{table}`" in sql for _, sql in sql_files()) for table in TABLES)

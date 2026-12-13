@@ -6,10 +6,10 @@ is the only setup the simulator needs.
 
 `uv run deploy` runs this for you; run it yourself to re-create the tables or after editing sql/.
 
-  uv run setup-tables               # create the three raw log tables + entity_profile, seed 9 profiles
+  uv run setup-tables               # create the raw log tables, entity_profile and threat_intel, and seed them
   uv run setup-tables --dry-run     # print the statements, submit nothing
-  uv run setup-tables --drop        # drop the four tables (and their topics and schemas) first
-  uv run setup-tables --write-seed  # re-render sql/05 from cyberhouse/entities.py
+  uv run setup-tables --drop        # drop the five tables (and their topics and schemas) first
+  uv run setup-tables --write-seed  # re-render sql/05 and sql/07 from entities.py and intel.py
 
 Every statement is IF NOT EXISTS or an upsert, so running it twice is safe.
 """
@@ -23,10 +23,12 @@ import time
 import requests
 
 from cyberhouse import config
+from cyberhouse import intel
 from cyberhouse.entities import render_seed_sql
 
 SEED_FILE = "05-seed-entity-profile.sql"
-TABLES = ("raw_paloalto", "raw_cisco", "raw_identity", "entity_profile")
+INTEL_SEED_FILE = "07-seed-threat-intel.sql"
+TABLES = ("raw_paloalto", "raw_cisco", "raw_identity", "entity_profile", "threat_intel")
 FINISHED = {"COMPLETED", "FAILED", "STOPPED"}
 NEW_KEY_WAIT_SEC = 90
 
@@ -136,13 +138,14 @@ def create_tables(drop: bool = False) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create the Cyberhouse topics and tables, and seed the profiles")
     parser.add_argument("--dry-run", action="store_true", help="Print the statements without submitting them")
-    parser.add_argument("--drop", action="store_true", help="Drop the four tables first, for a clean start")
-    parser.add_argument("--write-seed", action="store_true", help=f"Re-render sql/{SEED_FILE} and exit")
+    parser.add_argument("--drop", action="store_true", help="Drop the five tables first, for a clean start")
+    parser.add_argument("--write-seed", action="store_true", help="Re-render the two seed files and exit")
     args = parser.parse_args()
 
     if args.write_seed:
         (config.SQL_DIR / SEED_FILE).write_text(render_seed_sql(), encoding="utf-8")
-        print(f"Wrote sql/{SEED_FILE}")
+        (config.SQL_DIR / INTEL_SEED_FILE).write_text(intel.render_seed_sql(), encoding="utf-8")
+        print(f"Wrote sql/{SEED_FILE} and sql/{INTEL_SEED_FILE}")
         return
 
     if args.dry_run:
