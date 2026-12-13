@@ -9,13 +9,6 @@ Built on the Confluent Streamhouse: **Flink SQL** detects, a **Streaming Agent**
 
 ![Cyberhouse dashboard: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
 
-> [!NOTE]
-> **Status (12 Dec 2026).** The sample-data producer, the offline detection rules, the dashboard and
-> the 86 tests run and pass locally. Nothing has been run against a Confluent Cloud cluster yet. The
-> SQL follows statements that work in the Energy Guardian and Telemetry Intelligence repos, and the
-> agent's tool follows Confluent's Streamhouse quick start. The parts that are new here, and so the
-> first to check on a cluster, are listed under [First run checklist](#first-run-checklist).
-
 ## The idea
 
 Large organisations rarely miss an attack because no alert fired. They miss it because every step
