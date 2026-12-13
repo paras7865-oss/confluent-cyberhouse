@@ -78,6 +78,14 @@ log-sim ─┬─► raw_paloalto ─┐
                                                                               dashboard (every number is a query)
 ```
 
+And as Stream Lineage in the Confluent Cloud Console draws it, from a real run:
+
+![Stream Lineage for the cluster: the producer writes three raw topics, a Flink statement merges them into security_events, further statements produce entity_features, entity_signals and security_actions, with entity_profile and threat_intel seeded by their own statements](docs/images/stream-lineage.png)
+
+Left to right: the producer and the three raw topics, the normalising statement and `security_events`,
+then `entity_features`, `entity_signals` (joined with `entity_profile`) and `security_actions`. The
+labels are small at this size; open Stream Lineage for your own cluster to explore it.
+
 **Flink normalises and detects, the agent judges, Lightning Tables serve.**
 
 1. **`security_events`**: Palo Alto, Cisco ASA and identity logs arrive with different field names
@@ -366,7 +374,8 @@ FROM `security_actions`
 WHERE decision <> 'IGNORE';
 ```
 
-To see the flow as a graph, open **Stream Lineage** for the cluster in the Console.
+To see the flow as a graph, open **Stream Lineage** for the cluster in the Console. It should match
+the lineage picture under [How it works](#how-it-works).
 
 ### Step 10: Ask Claude about the incidents
 
