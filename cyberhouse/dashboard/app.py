@@ -47,7 +47,7 @@ def ensure_port_free(port: int) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cyberhouse live dashboard")
+    parser = argparse.ArgumentParser(description="Confluent Cyberhouse live dashboard")
     parser.add_argument("--mock", action="store_true", help="Offline demo feed: no cluster, no keys")
     parser.add_argument("--source", choices=("lightning", "kafka"), default="lightning",
                         help="Live feed: Lightning Table queries (default) or a Kafka consumer")
@@ -84,7 +84,7 @@ def main() -> None:
     feed.start()
 
     url = f"http://localhost:{args.port}"
-    logger.info("Cyberhouse dashboard at %s  (Ctrl-C to stop)  [%s feed]", url, "mock" if args.mock else args.source)
+    logger.info("Confluent Cyberhouse dashboard at %s  (Ctrl-C to stop)  [%s feed]", url, "mock" if args.mock else args.source)
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:

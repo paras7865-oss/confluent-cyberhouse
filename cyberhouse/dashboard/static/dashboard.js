@@ -1,4 +1,4 @@
-// Cyberhouse dashboard: draws the snapshots the server pushes over /ws. No framework, no build step.
+// Confluent Cyberhouse dashboard: draws the snapshots the server pushes over /ws. No framework, no build step.
 (function () {
   "use strict";
 

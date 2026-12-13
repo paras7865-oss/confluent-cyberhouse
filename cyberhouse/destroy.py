@@ -20,11 +20,11 @@ from cyberhouse import infra
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Remove the Cyberhouse deployment from Confluent Cloud")
+    parser = argparse.ArgumentParser(description="Remove the Confluent Cyberhouse deployment from Confluent Cloud")
     parser.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     args = parser.parse_args()
 
-    print("=== Cyberhouse: destroy ===")
+    print("=== Confluent Cyberhouse: destroy ===")
     if not infra.has_resources():
         print("Nothing is deployed from this folder.")
         return
@@ -32,9 +32,9 @@ def main() -> None:
         sys.exit(f"{infra.TFVARS} is missing, so Terraform has no API key. Run `uv run deploy` once, then destroy.")
     kept = infra.saved_tfvars().get("existing_environment_id", "")
     question = (
-        f"Delete the Cyberhouse cluster, Flink pool and keys in {kept}? The environment itself is kept."
+        f"Delete the Confluent Cyberhouse cluster, Flink pool and keys in {kept}? The environment itself is kept."
         if kept
-        else "Delete the Cyberhouse environment and everything in it?"
+        else "Delete the Confluent Cyberhouse environment and everything in it?"
     )
     if not args.yes and not infra.confirm(question):
         sys.exit("Cancelled. Nothing was deleted.")

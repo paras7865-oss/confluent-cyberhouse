@@ -46,7 +46,7 @@ def choose_target(flag_environment: str | None, flag_region: str | None) -> tupl
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Deploy Cyberhouse to Confluent Cloud")
+    parser = argparse.ArgumentParser(description="Deploy Confluent Cyberhouse to Confluent Cloud")
     parser.add_argument(
         "--environment",
         metavar="env-xxxxx",
@@ -56,7 +56,7 @@ def main() -> None:
     parser.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     args = parser.parse_args()
 
-    print("=== Cyberhouse: deploy ===")
+    print("=== Confluent Cyberhouse: deploy ===")
     infra.tool("terraform")  # fail before signing in, not after
     environment_id, region = choose_target(args.environment, args.region)
     infra.sign_in()
@@ -76,7 +76,7 @@ def main() -> None:
         where = f"your environment {environment_id} (a new cluster and Flink pool in {region})"
     else:
         where = f"a new Confluent Cloud environment in {region}"
-    if not args.yes and not infra.confirm(f"Ready to deploy Cyberhouse into {where}?"):
+    if not args.yes and not infra.confirm(f"Ready to deploy Confluent Cyberhouse into {where}?"):
         sys.exit("Cancelled. Nothing was created.")
 
     key, secret = infra.cloud_api_key()
@@ -95,7 +95,7 @@ def main() -> None:
         sys.exit("The environment is ready, but the tables are not. Run `uv run setup-tables` to try again.")
 
     print(f"""
-Cyberhouse is deployed.
+Confluent Cyberhouse is deployed.
   In the Flink SQL workspace, use catalog {outputs["environment_name"]} and database {outputs["cluster_name"]}.
   Build the pipeline: uv run pipeline
   Start the logs:     uv run log-sim
