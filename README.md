@@ -117,8 +117,6 @@ normally, which is what an organisation looks like.
 
 ![The detail panel for hr-ws-011: its chain, what the agent looked up, the Add to threat intel button and its outbound data chart, with a hover card open on the grid](docs/images/dashboard-detail.png)
 
-Both screenshots are from the offline demo feed (`uv run dashboard --mock`).
-
 ### What Lightning Tables do here
 
 | Table | Kind | Read by the agent | Read by the dashboard |
@@ -517,14 +515,6 @@ The thirteen signals, per 5-second window (five minutes at the office):
 The 80 entities are defined once, in `cyberhouse/entities.py`: nine scripted ones with a profile and
 a script of what each does this morning, and 71 generated ones that work normally. The threat-intel seed is in `cyberhouse/intel.py`. After editing either, run
 `uv run setup-tables --write-seed` to re-render the two seed files in `sql/`.
-
-## What is not in this version
-
-- **Beaconing and DNS tunnelling.** Both need per-destination timing, which is a separate feature table.
-- **Password spraying across accounts.** Signals are keyed by the target user, not the source IP.
-- **Acting on a decision.** Disabling an account or isolating a host is a separate system. Confluent Cyberhouse
-  stops at the recommendation.
-- **A real threat feed.** `threat_intel` is seeded by hand; in production a connector would keep it current.
 
 ## Repository layout
 
