@@ -419,7 +419,7 @@ uv run dashboard --mock            # the dashboard on a built-in offline feed
 uv run log-sim --dry-run --fast    # print the sample logs
 uv run setup-tables --dry-run      # print the table SQL
 uv run pipeline --dry-run          # print the pipeline SQL
-uv run pytest                      # 86 checks, no network
+uv run pytest                      # 87 checks, no network
 ```
 
 The offline feed plays the same morning and applies the same thresholds in plain Python

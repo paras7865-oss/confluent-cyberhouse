@@ -30,7 +30,7 @@ def test_each_vendor_is_mapped_to_every_column_of_the_common_schema_in_order():
         expressions = split_top_level(segment[segment.index("SELECT") + len("SELECT") : segment.index("\nFROM")])
         assert [output_name(expression) for expression in expressions] == EVENT_COLUMNS
         # What each expression reads (everything before its AS alias) must be a column of that vendor's table.
-        read = " ".join(re.sub(r"\bAS\s+\w+$", "", expression) for expression in expressions)
+        read = " ".join(re.sub(r"\bAS\s+`?\w+`?$", "", expression) for expression in expressions)
         every_raw_column = {column for filename in RAW.values() for column in source_columns(filename)}
         assert {word for word in re.findall(r"\b[a-z_]+\b", read) if word in every_raw_column} <= set(source_columns(RAW[table]))
 
@@ -38,7 +38,7 @@ def test_each_vendor_is_mapped_to_every_column_of_the_common_schema_in_order():
 def test_features_read_only_columns_the_common_schema_has():
     windowed = pipeline_sql("03").split("WITH windowed AS (")[1].split("FROM TABLE(TUMBLE")[0]
     candidates = set(EVENT_COLUMNS) | {"src", "dst", "dport", "user_id", "event_type", "source_ip", "bytes_sent"}
-    used = {word for word in re.findall(r"\b[a-z_]+\b", re.sub(r"\bAS \w+", "", windowed)) if word in candidates}
+    used = {word for word in re.findall(r"\b[a-z_]+\b", re.sub(r"\bAS `?\w+`?", "", windowed)) if word in candidates}
     assert used <= set(EVENT_COLUMNS)
     assert "TABLE `security_events`, DESCRIPTOR(event_time)" in pipeline_sql("03")
 
@@ -96,7 +96,7 @@ def test_thresholds_are_the_same_in_sql_and_python():
     ):
         assert signals.count(f"f.{column} >= {value}") == 2  # once for the name, once in the WHERE
     assert f"mb_out_external >= {detection.SPIKE_FLOOR_MB} THEN true" in features
-    assert f"bytes >= {detection.LARGE_TRANSFER_BYTES} THEN dst_ip" in features
+    assert f"`bytes` >= {detection.LARGE_TRANSFER_BYTES} THEN dst_ip" in features
     assert f"'minTrainingSize' VALUE {detection.TRAINING_WINDOWS}," in features
     assert f"INTERVAL '{WINDOW_SEC}' SECOND" in features
     assert f"window_start), {START_ALIGN_SEC}) = 0" in signals
@@ -162,3 +162,11 @@ def test_secrets_are_placeholders_in_the_files_and_filled_only_on_submit(monkeyp
     filled = fill_secrets(connection)
     assert "'username' = 'value-of-LIGHTNING_API_KEY'" in filled and not PLACEHOLDER.search(filled)
     assert fill_secrets("SELECT 1") == "SELECT 1"
+
+
+def test_reserved_words_are_never_used_bare():
+    """BYTES is a type name in Flink SQL, so a column called bytes must be in backticks wherever it appears."""
+    for name, statement in pipeline_files():
+        code = "\n".join(line.split("--")[0] for line in statement.splitlines())
+        code = re.sub(r"'[^']*'", "''", code)  # string literals and comments do not count
+        assert not re.search(r"(?<![`\w])(bytes|events)(?![`\w])", code), name

@@ -16,7 +16,7 @@ WITH windowed AS (
   SELECT
     window_start, window_end, window_time, entity_id,
     MAX(office_clock) AS office_clock,
-    COUNT(*) AS events,
+    COUNT(*) AS `events`,
     SUM(CASE WHEN event_class = 'LOGIN_FAILURE' THEN 1 ELSE 0 END) AS login_failures,
     SUM(CASE WHEN event_class = 'LOGIN_SUCCESS' THEN 1 ELSE 0 END) AS login_successes,
     MAX(CASE WHEN event_class = 'LOGIN_SUCCESS' THEN country END) AS login_country,
@@ -26,12 +26,12 @@ WITH windowed AS (
     SUM(CASE WHEN event_class = 'API_KEY_CREATED' THEN 1 ELSE 0 END) AS api_keys_created,
     SUM(CASE WHEN event_class = 'ROLE_GRANTED' THEN 1 ELSE 0 END) AS roles_granted,
     SUM(CASE WHEN event_class = 'AUDIT_LOGGING_DISABLED' THEN 1 ELSE 0 END) AS audit_disabled,
-    CAST(SUM(CASE WHEN event_class = 'DATA_DOWNLOAD' THEN bytes ELSE 0 END) AS DOUBLE) / 1000000 AS download_mb,
+    CAST(SUM(CASE WHEN event_class = 'DATA_DOWNLOAD' THEN `bytes` ELSE 0 END) AS DOUBLE) / 1000000 AS download_mb,
     COUNT(DISTINCT CASE WHEN event_class IN ('CONN_ALLOW', 'CONN_DENY') THEN dst_port END) AS distinct_dst_ports,
     COUNT(DISTINCT CASE WHEN event_class IN ('CONN_ALLOW', 'CONN_DENY') AND is_internal_dst THEN dst_ip END) AS distinct_internal_dsts,
     SUM(CASE WHEN event_class = 'CONN_DENY' THEN 1 ELSE 0 END) AS denied_connections,
-    CAST(SUM(CASE WHEN event_class = 'CONN_ALLOW' AND NOT is_internal_dst THEN bytes ELSE 0 END) AS DOUBLE) / 1000000 AS mb_out_external,
-    MAX(CASE WHEN event_class = 'CONN_ALLOW' AND NOT is_internal_dst AND bytes >= 100000000 THEN dst_ip END) AS top_external_dst,
+    CAST(SUM(CASE WHEN event_class = 'CONN_ALLOW' AND NOT is_internal_dst THEN `bytes` ELSE 0 END) AS DOUBLE) / 1000000 AS mb_out_external,
+    MAX(CASE WHEN event_class = 'CONN_ALLOW' AND NOT is_internal_dst AND `bytes` >= 100000000 THEN dst_ip END) AS top_external_dst,
     SUM(CASE WHEN event_class = 'THREAT' THEN 1 ELSE 0 END) AS threat_hits
   FROM TABLE(TUMBLE(TABLE `security_events`, DESCRIPTOR(event_time), INTERVAL '5' SECOND))
   GROUP BY window_start, window_end, window_time, entity_id
@@ -57,7 +57,7 @@ SELECT
   entity_id,
   office_clock,
   window_start,
-  events,
+  `events`,
   login_failures,
   login_successes,
   login_country,
