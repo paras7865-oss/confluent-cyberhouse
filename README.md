@@ -161,8 +161,6 @@ and nothing downstream changes:
 | Identity providers and SaaS audit logs | Fully managed **HTTP Source** (API polling) or **Webhook Source** |
 | Decisions out to the SIEM | Fully managed sinks: **Splunk**, **Azure Log Analytics** (Microsoft Sentinel), **OpenSearch**, **Elasticsearch**, **ServiceNow**, **HTTP** |
 
-Adding a vendor means one new raw table and one more `SELECT` in `pipeline/02-normalise.sql`.
-
 ## What you need
 
 - A **Confluent Cloud account** with a payment method. To create a new environment your user needs
