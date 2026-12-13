@@ -57,7 +57,7 @@ def create_app(
     """
     source = "mock" if mock else source
     lookup = activity_lookup or state.activity
-    app = FastAPI(title="Cyberhouse")
+    app = FastAPI(title="Confluent Cyberhouse")
     app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")

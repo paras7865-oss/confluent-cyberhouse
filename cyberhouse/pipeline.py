@@ -143,7 +143,7 @@ def build(flink: FlinkStatements, tools: bool = True) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build the Cyberhouse detection and agent pipeline")
+    parser = argparse.ArgumentParser(description="Build the Confluent Cyberhouse detection and agent pipeline")
     parser.add_argument("--reset", action="store_true", help="Stop and drop the pipeline first, then build it")
     parser.add_argument("--drop", action="store_true", help="Stop and drop the pipeline, and build nothing")
     parser.add_argument("--no-tools", action="store_true", help="Build the agent without its Lightning lookup tool")

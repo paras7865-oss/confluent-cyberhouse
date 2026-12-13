@@ -109,7 +109,7 @@ def check(url: str, token: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Connect Claude Code to Cyberhouse through the Real-Time Context Engine")
+    parser = argparse.ArgumentParser(description="Connect Claude Code to Confluent Cyberhouse through the Real-Time Context Engine")
     parser.add_argument("--check", action="store_true", help="Test the connection and list queryable topics; register nothing")
     parser.add_argument("--remove", action="store_true", help="Unregister the MCP server from Claude Code")
     args = parser.parse_args()

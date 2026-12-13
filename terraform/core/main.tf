@@ -1,5 +1,5 @@
 # ===========================================================================
-# Core infrastructure for Cyberhouse (AWS-only).
+# Core infrastructure for Confluent Cyberhouse (AWS-only).
 #
 # Adapted from terraform/core in confluentinc/quickstart-streamhouse (Apache-2.0),
 # trimmed to what this project needs: one new environment, a Standard cluster, a

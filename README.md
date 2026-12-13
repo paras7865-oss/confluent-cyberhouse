@@ -1,4 +1,4 @@
-# Cyberhouse
+# Confluent Cyberhouse
 
 A real-time agent that reads security logs from firewalls and identity systems and decides what each
 unusual event means: ordinary work, something to watch, or an attack in progress that should be
@@ -7,7 +7,7 @@ contained now.
 Built on the Confluent Streamhouse: **Flink SQL** detects, a **Streaming Agent** decides, and
 **Lightning Tables** are both what the agent looks things up in and what the dashboard is served from.
 
-![Cyberhouse dashboard: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
+![Confluent Cyberhouse dashboard: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
 
 > [!NOTE]
 > **Status (12 Dec 2026).** The sample-data producer, the offline detection rules, the dashboard and
@@ -22,7 +22,7 @@ Large organisations rarely miss an attack because no alert fired. They miss it b
 looked legitimate on its own: a login with a valid password, a new API key, a file download. The
 alerts sit in different tools and nobody joins them in time.
 
-Cyberhouse joins them as they happen. Flink computes cheap signals per user and per host and keeps a
+Confluent Cyberhouse joins them as they happen. Flink computes cheap signals per user and per host and keeps a
 running history for each. A streaming agent judges every signal against that history, against what
 the organisation expects of that entity, and against two live tables it queries itself: its own
 earlier decisions, and the list of known bad addresses.
@@ -45,13 +45,13 @@ The same signal gets different decisions for different entities. That is the poi
 
 ## Where it sits next to a SIEM
 
-Cyberhouse is a triage layer in front of a SIEM, not a replacement for one. The SIEM keeps the full
-history and stays the place analysts work. Cyberhouse takes the same logs on a parallel path,
+Confluent Cyberhouse is a triage layer in front of a SIEM, not a replacement for one. The SIEM keeps the full
+history and stays the place analysts work. Confluent Cyberhouse takes the same logs on a parallel path,
 decides in seconds, and can hand the SIEM a short list of decisions.
 
-![Log sources send all logs to the SIEM and, in parallel, through Cyberhouse, which triages them on the stream and sends its decisions to the SIEM](docs/images/siem-position.svg)
+![Log sources send all logs to the SIEM and, in parallel, through Confluent Cyberhouse, which triages them on the stream and sends its decisions to the SIEM](docs/images/siem-position.svg)
 
-| | Cyberhouse | SIEM |
+| | Confluent Cyberhouse | SIEM |
 |---|---|---|
 | Works on | Events as they arrive | Events after they are indexed |
 | Typical delay | Seconds | Minutes, set by the rule schedule |
@@ -60,7 +60,7 @@ decides in seconds, and can hand the SIEM a short list of decisions.
 | Output | Ignore, watch, escalate or contain, with a reason | Alerts, cases, investigations, response |
 | Tied to | No SIEM vendor | One vendor's platform |
 
-A SIEM also does what Cyberhouse does not attempt: prebuilt detection content for many more attack
+A SIEM also does what Confluent Cyberhouse does not attempt: prebuilt detection content for many more attack
 techniques, search across history, case management, endpoint agents and compliance reporting.
 
 The dashed arrow is designed but not configured in this build. Decisions would reach Splunk,
@@ -250,7 +250,7 @@ Answer `y` when it asks. Deploy takes about 10 minutes and:
 4. creates the `raw_paloalto`, `raw_cisco`, `raw_identity`, `entity_profile` and `threat_intel`
    tables, and seeds 80 entity profiles and three known bad addresses.
 
-**You should see** `Cyberhouse is deployed`, with the **catalog** and **database** names to use in
+**You should see** `Confluent Cyberhouse is deployed`, with the **catalog** and **database** names to use in
 the Flink SQL workspace. Note them.
 
 > [!WARNING]
@@ -529,7 +529,7 @@ a script of what each does this morning, and 71 generated ones that work normall
 
 - **Beaconing and DNS tunnelling.** Both need per-destination timing, which is a separate feature table.
 - **Password spraying across accounts.** Signals are keyed by the target user, not the source IP.
-- **Acting on a decision.** Disabling an account or isolating a host is a separate system. Cyberhouse
+- **Acting on a decision.** Disabling an account or isolating a host is a separate system. Confluent Cyberhouse
   stops at the recommendation.
 - **A real threat feed.** `threat_intel` is seeded by hand; in production a connector would keep it current.
 

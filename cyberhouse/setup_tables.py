@@ -136,7 +136,7 @@ def create_tables(drop: bool = False) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Create the Cyberhouse topics and tables, and seed the profiles")
+    parser = argparse.ArgumentParser(description="Create the Confluent Cyberhouse topics and tables, and seed the profiles")
     parser.add_argument("--dry-run", action="store_true", help="Print the statements without submitting them")
     parser.add_argument("--drop", action="store_true", help="Drop the five tables first, for a clean start")
     parser.add_argument("--write-seed", action="store_true", help="Re-render the two seed files and exit")

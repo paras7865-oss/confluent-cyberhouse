@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 310" width="680" height="310" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title>Where Cyberhouse sits relative to a SIEM</title>
-<desc>Log sources send all logs to the SIEM for history and search. In parallel the same logs pass through Cyberhouse, which triages them on the stream and sends decisions to the SIEM. SOC analysts work from the SIEM.</desc>
+<title>Where Confluent Cyberhouse sits relative to a SIEM</title>
+<desc>Log sources send all logs to the SIEM for history and search. In parallel the same logs pass through Confluent Cyberhouse, which triages them on the stream and sends decisions to the SIEM. SOC analysts work from the SIEM.</desc>
 <defs><marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5E5E5E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
 <rect x="0" y="0" width="680" height="310" fill="#FFFFFF"/>
 <g font-size="14" font-weight="600" text-anchor="middle" dominant-baseline="central">
 <rect x="40" y="100" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="125" y="119" fill="#2C2C2C">Log sources</text>
-<rect x="255" y="100" width="170" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.75"/>
-<text x="340" y="119" fill="#3C3489">Cyberhouse</text>
+<rect x="240" y="100" width="200" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.75"/>
+<text x="340" y="119" fill="#3C3489">Confluent Cyberhouse</text>
 <rect x="470" y="100" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
 <text x="555" y="119" fill="#2C2C2C">SIEM</text>
 <rect x="470" y="220" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="0.75"/>
@@ -24,8 +24,8 @@
 </g>
 <g fill="none" stroke="#5E5E5E" stroke-width="1.5">
 <path d="M125 100 L125 64 L555 64 L555 96" marker-end="url(#arrow2)"/>
-<line x1="210" y1="128" x2="251" y2="128" marker-end="url(#arrow2)"/>
-<line x1="425" y1="128" x2="466" y2="128" stroke-dasharray="5 4" marker-end="url(#arrow2)"/>
+<line x1="210" y1="128" x2="236" y2="128" marker-end="url(#arrow2)"/>
+<line x1="440" y1="128" x2="466" y2="128" stroke-dasharray="5 4" marker-end="url(#arrow2)"/>
 <line x1="555" y1="156" x2="555" y2="216" marker-end="url(#arrow2)"/>
 <line x1="120" y1="248" x2="148" y2="248" stroke-dasharray="5 4"/>
 </g>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 560" width="680" height="560" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title>Cyberhouse solution architecture</title>
+<title>Confluent Cyberhouse solution architecture</title>
 <desc>Log sources feed raw topics in Confluent Cloud. Flink SQL normalises and detects, a streaming agent judges each signal, and both write to Lightning Tables, which the agent also looks up. A dashboard queries the Lightning Tables, and decisions can flow on to a SIEM.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5E5E5E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
 <rect x="0" y="0" width="680" height="560" fill="#FFFFFF"/>
