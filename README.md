@@ -43,11 +43,34 @@ The same signal gets different decisions for different entities. That is the poi
 | Gigabytes sent out | `backup-srv-01`, to the backup provider, in its backup hour | `fin-ws-023`, to an address threat intel lists |
 | Failed logins | Vikram Nair: three, then a login from his own laptop | Meera Iyer: twenty from Romania, no login yet |
 
-Cyberhouse is a triage layer in front of a SIEM, not a replacement for one. It decides on the
-stream, before anything is indexed, and its decisions can flow on to Splunk, Microsoft Sentinel or
-Elastic through sink connectors.
+## Where it sits next to a SIEM
+
+Cyberhouse is a triage layer in front of a SIEM, not a replacement for one. The SIEM keeps the full
+history and stays the place analysts work. Cyberhouse takes the same logs on a parallel path,
+decides in seconds, and can hand the SIEM a short list of decisions.
+
+![Log sources send all logs to the SIEM and, in parallel, through Cyberhouse, which triages them on the stream and sends its decisions to the SIEM](docs/images/siem-position.svg)
+
+| | Cyberhouse | SIEM |
+|---|---|---|
+| Works on | Events as they arrive | Events after they are indexed |
+| Typical delay | Seconds | Minutes, set by the rule schedule |
+| Keeps | Running state per user and host, for today | Months of searchable history |
+| AI step | An agent judges each signal, with live lookups | Triage of alerts after rules fire |
+| Output | Ignore, watch, escalate or contain, with a reason | Alerts, cases, investigations, response |
+| Tied to | No SIEM vendor | One vendor's platform |
+
+A SIEM also does what Cyberhouse does not attempt: prebuilt detection content for many more attack
+techniques, search across history, case management, endpoint agents and compliance reporting.
+
+The dashed arrow is designed but not configured in this build. Decisions would reach Splunk,
+Microsoft Sentinel or Elastic through one managed sink connector on `security_actions`.
 
 ## How it works
+
+![Log sources feed raw topics; Flink SQL normalises and detects; a streaming agent judges each signal and looks up Lightning Tables; the dashboard queries Lightning Tables](docs/images/architecture.svg)
+
+The same flow with the topic and table names:
 
 ```
 log-sim ─┬─► raw_paloalto ─┐
@@ -98,6 +121,10 @@ normally, which is what an organisation looks like.
   chart is a key lookup on the `entity_features` Lightning Table, and the panel shows how long it took.
   The most urgent incident opens by itself until you pick something.
 - **Add to threat intel**: the one button that writes. See the live-context demo below.
+
+![The detail panel for hr-ws-011: its chain, what the agent looked up, the Add to threat intel button and its outbound data chart, with a hover card open on the grid](docs/images/dashboard-detail.png)
+
+Both screenshots are from the offline demo feed (`uv run dashboard --mock`).
 
 ### What Lightning Tables do here
 
@@ -512,7 +539,7 @@ a script of what each does this morning, and 71 generated ones that work normall
 terraform/core/       cluster, Flink pool, API keys (and the environment and service accounts when new)
 sql/                  Flink DDL for the raw log tables, entity_profile, threat_intel and their seeds, run in name order
 pipeline/             normalisation, detection, the agent's tool, the agent and its decisions, run in name order
-docs/images/          screenshots
+docs/images/          screenshots and the two architecture diagrams
 cyberhouse/
   deploy.py           uv run deploy
   destroy.py          uv run destroy
