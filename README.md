@@ -7,7 +7,7 @@ contained now.
 Built on the Confluent Streamhouse: **Flink SQL** detects, a **Streaming Agent** decides, and
 **Lightning Tables** are both what the agent looks things up in and what the dashboard is served from.
 
-![Confluent Cyberhouse dashboard: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
+![Confluent Cyberhouse dashboard from a live run, served by Lightning Tables: a tile for each of 80 users and hosts coloured by the agent's decision, and the selected entity's attack chain and live activity](docs/images/dashboard.png)
 
 ## The idea
 
