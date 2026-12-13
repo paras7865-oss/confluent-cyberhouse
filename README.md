@@ -392,6 +392,8 @@ pipeline on Confluent Cloud:
 Write the incident timeline for meera.iyer from the live data, one line per attack stage.
 ```
 
+![Claude Code calling cyberhouse-rtce and writing Meera Iyer's incident timeline: credential access, initial access, persistence and exfiltration, each with its time and the agent's decision](docs/images/claude-code-timeline.png)
+
 ### Step 11: Run it again, or tear it down
 
 ```bash
